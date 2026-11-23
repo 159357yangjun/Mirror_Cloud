@@ -8,9 +8,11 @@ use std::{
     },
 };
 
+use async_trait::async_trait;
 use credential_store::CredentialStore;
+use plugin_integrations_os::DefaultChainReadiness;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 use tauri::{
     App, AppHandle, Emitter, Manager, State,
     menu::{Menu, MenuItem},
@@ -35,8 +37,6 @@ use crate::{AppState, cli};
 pub const LOCAL_API_PORT: u16 = 36677;
 pub const GLOBAL_SHORTCUT: &str = "CommandOrControl+Shift+U";
 const GLOBAL_SHORTCUT_ENABLED_KEY: &str = "integration.global_shortcut_enabled";
-const WINDOWS_CONTEXT_MENU_KEY: &str =
-    r"HKCU\Software\Classes\SystemFileAssociations\image\shell\MultiCloudPublisher";
 const LOCAL_API_CREDENTIAL_KEY: &str = "integration:local-api-token";
 const MAX_HEADER_BYTES: usize = 64 * 1024;
 const MAX_BODY_BYTES: usize = 32 * 1024 * 1024;
@@ -47,7 +47,7 @@ const MAX_CONCURRENT_LOCAL_API_CONNECTIONS: usize = 8;
 const LOCAL_API_HEADER_READ_TIMEOUT: Duration = Duration::from_secs(10);
 const LOCAL_API_BODY_READ_TIMEOUT: Duration = Duration::from_secs(120);
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LocalApiInfo {
     pub running: bool,
@@ -60,7 +60,7 @@ pub struct LocalApiInfo {
     pub security_note: String,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GlobalShortcutInfo {
     pub shortcut: String,
@@ -89,7 +89,7 @@ pub struct SystemDiagnosticsView {
     pub warnings: Vec<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WindowsContextMenuInfo {
     pub supported: bool,
@@ -534,173 +534,81 @@ async fn publish_clipboard_from_shortcut(
     Ok(urls)
 }
 
-#[tauri::command]
-pub async fn get_global_shortcut_info(
-    app: AppHandle,
-    state: State<'_, AppState>,
-) -> CmdResult<GlobalShortcutInfo> {
-    let enabled = state
-        .settings
-        .get(GLOBAL_SHORTCUT_ENABLED_KEY)
+/// P2：系统集成逻辑已迁入 `plugin-integrations-os`，命令只做边界转换（ADR 0005）。
+/// 宿主能力（全局快捷键、应用数据目录、Local API 运行时）由 `AppIntegrationsHost` 注入插件。
+async fn invoke_integration(
+    state: &State<'_, AppState>,
+    method: &str,
+    payload: Value,
+) -> CmdResult<Value> {
+    let kernel = state.kernel.read().await;
+    kernel
+        .invoke("integrations-os", method, &payload)
         .await
-        .map_err(|error| error.to_string())?
-        .and_then(|value| value.as_bool())
-        .unwrap_or(true);
-    Ok(GlobalShortcutInfo {
-        shortcut: GLOBAL_SHORTCUT.into(),
-        enabled,
-        registered: app.global_shortcut().is_registered(GLOBAL_SHORTCUT),
-        action: "上传当前剪贴板图片，并把最终 URL 写回剪贴板".into(),
-        note: "快捷键使用同一默认 Workflow、多云策略与插件链；关闭时会真正释放系统快捷键。".into(),
-    })
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn get_global_shortcut_info(state: State<'_, AppState>) -> CmdResult<GlobalShortcutInfo> {
+    let value =
+        invoke_integration(&state, "integrations.get_global_shortcut_info", Value::Null).await?;
+    serde_json::from_value(value).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
 pub async fn set_global_shortcut_enabled(
-    app: AppHandle,
     state: State<'_, AppState>,
     enabled: bool,
 ) -> CmdResult<GlobalShortcutInfo> {
-    if enabled {
-        if !app.global_shortcut().is_registered(GLOBAL_SHORTCUT) {
-            app.global_shortcut()
-                .register(GLOBAL_SHORTCUT)
-                .map_err(|error| format!("快捷键注册失败，可能已被其他应用占用：{error}"))?;
-        }
-    } else if app.global_shortcut().is_registered(GLOBAL_SHORTCUT) {
-        app.global_shortcut()
-            .unregister(GLOBAL_SHORTCUT)
-            .map_err(|error| format!("快捷键注销失败：{error}"))?;
-    }
-    state
-        .settings
-        .set(GLOBAL_SHORTCUT_ENABLED_KEY, &json!(enabled))
-        .await
-        .map_err(|error| error.to_string())?;
-    get_global_shortcut_info(app, state).await
+    let payload = json!({ "enabled": enabled });
+    let value =
+        invoke_integration(&state, "integrations.set_global_shortcut_enabled", payload).await?;
+    serde_json::from_value(value).map_err(|error| error.to_string())
 }
 
-fn windows_context_menu_command(executable: &Path, data_dir: &Path) -> String {
-    format!(
-        "\"{}\" --shell-upload --data-dir \"{}\" -- \"%1\"",
-        executable.display(),
-        data_dir.display()
+/// P2：Windows 右键菜单的注册表写入与查询已迁入 `plugin-integrations-os`
+/// （纯 `reg.exe`，不依赖 tauri），命令只做边界转换。
+#[tauri::command]
+pub async fn get_windows_context_menu_info(
+    state: State<'_, AppState>,
+) -> CmdResult<WindowsContextMenuInfo> {
+    let value = invoke_integration(
+        &state,
+        "integrations.get_windows_context_menu_info",
+        Value::Null,
     )
-}
-
-#[cfg(target_os = "windows")]
-fn reg_command() -> Command {
-    use std::os::windows::process::CommandExt;
-    let mut command = Command::new("reg.exe");
-    // CREATE_NO_WINDOW: registry install/remove should not flash a console window.
-    command.creation_flags(0x08000000);
-    command
-}
-
-#[cfg(target_os = "windows")]
-fn context_menu_installed() -> bool {
-    reg_command()
-        .args(["query", WINDOWS_CONTEXT_MENU_KEY])
-        .output()
-        .map(|output| output.status.success())
-        .unwrap_or(false)
-}
-
-#[cfg(not(target_os = "windows"))]
-fn context_menu_installed() -> bool {
-    false
+    .await?;
+    serde_json::from_value(value).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
-pub fn get_windows_context_menu_info(app: AppHandle) -> CmdResult<WindowsContextMenuInfo> {
-    let executable = std::env::current_exe().map_err(|error| error.to_string())?;
-    let data_dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|error| error.to_string())?;
-    Ok(WindowsContextMenuInfo {
-        supported: cfg!(target_os = "windows"),
-        installed: context_menu_installed(),
-        label: "使用 Multi-cloud Publisher 上传".into(),
-        command_preview: windows_context_menu_command(&executable, &data_dir),
-        note: if cfg!(target_os = "windows") {
-            "写入当前用户 HKCU，不需要管理员权限。右击图片后会后台调用同一默认 Workflow，成功后把最终 URL 放入剪贴板。".into()
-        } else {
-            "Windows 资源管理器右键菜单仅在 Windows 桌面版可用。".into()
-        },
-    })
+pub async fn install_windows_context_menu(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> CmdResult<WindowsContextMenuInfo> {
+    let _ = app;
+    let value = invoke_integration(
+        &state,
+        "integrations.install_windows_context_menu",
+        Value::Null,
+    )
+    .await?;
+    serde_json::from_value(value).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
-pub fn install_windows_context_menu(app: AppHandle) -> CmdResult<WindowsContextMenuInfo> {
-    #[cfg(target_os = "windows")]
-    {
-        let executable = std::env::current_exe().map_err(|error| error.to_string())?;
-        let data_dir = app
-            .path()
-            .app_data_dir()
-            .map_err(|error| error.to_string())?;
-        let command = windows_context_menu_command(&executable, &data_dir);
-        let command_key = format!(r"{}\command", WINDOWS_CONTEXT_MENU_KEY);
-        let status = reg_command()
-            .args([
-                "add",
-                WINDOWS_CONTEXT_MENU_KEY,
-                "/ve",
-                "/d",
-                "使用 Multi-cloud Publisher 上传",
-                "/f",
-            ])
-            .status()
-            .map_err(|error| format!("无法写入 Windows 右键菜单: {error}"))?;
-        if !status.success() {
-            return Err("Windows 拒绝写入当前用户右键菜单".into());
-        }
-        let _ = reg_command()
-            .args([
-                "add",
-                WINDOWS_CONTEXT_MENU_KEY,
-                "/v",
-                "Icon",
-                "/d",
-                executable.to_string_lossy().as_ref(),
-                "/f",
-            ])
-            .status();
-        let status = reg_command()
-            .args(["add", &command_key, "/ve", "/d", &command, "/f"])
-            .status()
-            .map_err(|error| format!("无法写入右键菜单命令: {error}"))?;
-        if !status.success() {
-            return Err("Windows 拒绝写入右键菜单执行命令".into());
-        }
-        return get_windows_context_menu_info(app);
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        let _ = app;
-        Err("Windows 右键菜单仅在 Windows 桌面版可用".into())
-    }
-}
-
-#[tauri::command]
-pub fn uninstall_windows_context_menu(app: AppHandle) -> CmdResult<WindowsContextMenuInfo> {
-    #[cfg(target_os = "windows")]
-    {
-        let status = reg_command()
-            .args(["delete", WINDOWS_CONTEXT_MENU_KEY, "/f"])
-            .status()
-            .map_err(|error| format!("无法移除 Windows 右键菜单: {error}"))?;
-        if !status.success() && context_menu_installed() {
-            return Err("Windows 拒绝移除当前用户右键菜单".into());
-        }
-        return get_windows_context_menu_info(app);
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        let _ = app;
-        Err("Windows 右键菜单仅在 Windows 桌面版可用".into())
-    }
+pub async fn uninstall_windows_context_menu(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> CmdResult<WindowsContextMenuInfo> {
+    let _ = app;
+    let value = invoke_integration(
+        &state,
+        "integrations.uninstall_windows_context_menu",
+        Value::Null,
+    )
+    .await?;
+    serde_json::from_value(value).map_err(|error| error.to_string())
 }
 
 pub fn setup_tray(app: &mut App) -> tauri::Result<()> {
@@ -759,128 +667,38 @@ pub async fn get_system_diagnostics(
 
 #[tauri::command]
 pub async fn get_local_api_info(state: State<'_, AppState>) -> CmdResult<LocalApiInfo> {
-    let token = state.local_api_token.read().await.clone();
-    let base_url = format!("http://127.0.0.1:{LOCAL_API_PORT}");
-    Ok(LocalApiInfo {
-        running: state.local_api_running.load(Ordering::Acquire),
-        host: "127.0.0.1".into(),
-        port: LOCAL_API_PORT,
-        upload_endpoint: format!("{base_url}/v1/upload"),
-        path_upload_endpoint: format!("{base_url}/v1/upload-paths"),
-        base_url,
-        token,
-        security_note: "只监听本机 127.0.0.1；上传接口必须携带 Bearer Token。Token 保存在系统 Credential Store。".into(),
-    })
+    let value = invoke_integration(&state, "integrations.get_local_api_info", Value::Null).await?;
+    serde_json::from_value(value).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
 pub async fn regenerate_local_api_token(state: State<'_, AppState>) -> CmdResult<LocalApiInfo> {
-    let token = format!("pub_{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
-    state
-        .credentials
-        .set_json(LOCAL_API_CREDENTIAL_KEY, &token)
-        .map_err(|error| error.to_string())?;
-    *state.local_api_token.write().await = token;
-    get_local_api_info(state).await
+    let value = invoke_integration(
+        &state,
+        "integrations.regenerate_local_api_token",
+        Value::Null,
+    )
+    .await?;
+    serde_json::from_value(value).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
 pub async fn get_typora_integration_info(
-    app: AppHandle,
     state: State<'_, AppState>,
 ) -> CmdResult<TyporaIntegrationInfo> {
-    let data_dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|error| error.to_string())?;
-    let executable = std::env::current_exe().map_err(|error| error.to_string())?;
-    if resolve_default_publish_target(state.inner())
-        .await?
-        .is_some()
-    {
-        sync_system_default_pipeline(state.inner(), None).await?;
-    }
-    let workflows = state
-        .workflows
-        .list()
-        .await
-        .map_err(|error| error.to_string())?;
-    let default = workflows.iter().find(|workflow| workflow.is_default);
-    let command = format!(
-        "\"{}\" --typora-upload --data-dir \"{}\" --",
-        executable.display(),
-        data_dir.display()
-    );
-    let (ready, message) = if let Some(workflow) = default {
-        match preflight_workflow_target(state.inner(), &workflow.workflow).await {
-            Ok(()) => (
-                true,
-                format!(
-                    "默认上传链“{}”已就绪，Typora 可直接调用。",
-                    workflow.workflow.name
-                ),
-            ),
-            Err(error) => (false, format!("默认上传链尚未就绪：{error}")),
-        }
-    } else {
-        (
-            false,
-            "还没有可用的默认上传链。请先连接一个云端存储。".into(),
-        )
-    };
-    Ok(TyporaIntegrationInfo {
-        command,
-        executable: executable.to_string_lossy().into_owned(),
-        data_dir: data_dir.to_string_lossy().into_owned(),
-        default_workflow: default.map(|workflow| workflow.workflow.name.clone()),
-        ready,
-        message,
-    })
+    let value = invoke_integration(
+        &state,
+        "integrations.get_typora_integration_info",
+        Value::Null,
+    )
+    .await?;
+    serde_json::from_value(value).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
-pub fn open_typora() -> CmdResult<String> {
-    #[cfg(target_os = "windows")]
-    {
-        let mut candidates = Vec::<PathBuf>::new();
-        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
-            candidates.push(PathBuf::from(local).join("Programs/Typora/Typora.exe"));
-        }
-        if let Some(program_files) = std::env::var_os("PROGRAMFILES") {
-            candidates.push(PathBuf::from(program_files).join("Typora/Typora.exe"));
-        }
-        if let Some(program_files_x86) = std::env::var_os("PROGRAMFILES(X86)") {
-            candidates.push(PathBuf::from(program_files_x86).join("Typora/Typora.exe"));
-        }
-        if let Some(path) = candidates.into_iter().find(|path| path.is_file()) {
-            Command::new(&path)
-                .spawn()
-                .map_err(|error| error.to_string())?;
-            return Ok(path.to_string_lossy().into_owned());
-        }
-        Command::new("cmd")
-            .args(["/C", "start", "", "typora"])
-            .spawn()
-            .map_err(|error| {
-                format!("未找到 Typora。请先安装 Typora，或把 Typora.exe 加入 PATH：{error}")
-            })?;
-        Ok("typora".into())
-    }
-    #[cfg(target_os = "macos")]
-    {
-        Command::new("open")
-            .args(["-a", "Typora"])
-            .spawn()
-            .map_err(|error| error.to_string())?;
-        Ok("Typora".into())
-    }
-    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
-    {
-        Command::new("typora")
-            .spawn()
-            .map_err(|error| format!("未找到 Typora：{error}"))?;
-        Ok("typora".into())
-    }
+pub async fn open_typora(state: State<'_, AppState>) -> CmdResult<String> {
+    let value = invoke_integration(&state, "integrations.open_typora", Value::Null).await?;
+    serde_json::from_value(value).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -906,6 +724,100 @@ pub fn open_app_data_dir(app: AppHandle) -> CmdResult<String> {
         .spawn()
         .map_err(|error| error.to_string())?;
     Ok(data_dir.to_string_lossy().into_owned())
+}
+
+/// 内核侧的 `IntegrationsHost` 实现（ADR 0005：插件不接触 `AppHandle`/`AppState`，
+/// 宿主能力在构造期注入）。
+pub struct AppIntegrationsHost {
+    app: AppHandle,
+    state: AppState,
+}
+
+impl AppIntegrationsHost {
+    pub fn new(app: AppHandle, state: AppState) -> Self {
+        Self { app, state }
+    }
+}
+
+#[async_trait]
+impl plugin_integrations_os::IntegrationsHost for AppIntegrationsHost {
+    fn global_shortcut_registered(&self) -> bool {
+        self.app.global_shortcut().is_registered(GLOBAL_SHORTCUT)
+    }
+
+    fn register_global_shortcut(&self) -> Result<(), String> {
+        self.app
+            .global_shortcut()
+            .register(GLOBAL_SHORTCUT)
+            .map_err(|error| error.to_string())
+    }
+
+    fn unregister_global_shortcut(&self) -> Result<(), String> {
+        self.app
+            .global_shortcut()
+            .unregister(GLOBAL_SHORTCUT)
+            .map_err(|error| error.to_string())
+    }
+
+    fn executable_path(&self) -> Result<PathBuf, String> {
+        std::env::current_exe().map_err(|error| error.to_string())
+    }
+
+    fn app_data_dir(&self) -> Result<PathBuf, String> {
+        self.app
+            .path()
+            .app_data_dir()
+            .map_err(|error| error.to_string())
+    }
+
+    async fn local_api_token(&self) -> String {
+        self.state.local_api_token.read().await.clone()
+    }
+
+    async fn replace_local_api_token(&self, token: String) {
+        *self.state.local_api_token.write().await = token;
+    }
+
+    fn local_api_running(&self) -> bool {
+        self.state.local_api_running.load(Ordering::Acquire)
+    }
+
+    async fn default_chain_readiness(&self) -> Result<DefaultChainReadiness, String> {
+        if resolve_default_publish_target(&self.state).await?.is_some() {
+            sync_system_default_pipeline(&self.state, None).await?;
+        }
+        let workflows = self
+            .state
+            .workflows
+            .list()
+            .await
+            .map_err(|error| error.to_string())?;
+        let default = workflows.iter().find(|workflow| workflow.is_default);
+        match default {
+            Some(workflow) => {
+                match preflight_workflow_target(&self.state, &workflow.workflow).await {
+                    Ok(()) => Ok(DefaultChainReadiness {
+                        default_workflow: Some(workflow.workflow.name.clone()),
+                        ready: true,
+                        message: format!(
+                            "默认上传链“{}”已就绪，Typora 可直接调用。",
+                            workflow.workflow.name
+                        ),
+                    }),
+                    Err(error) => Ok(DefaultChainReadiness {
+                        default_workflow: Some(workflow.workflow.name.clone()),
+                        ready: false,
+                        message: format!("默认上传链尚未就绪：{error}"),
+                    }),
+                }
+            }
+            None => Ok(DefaultChainReadiness {
+                default_workflow: None,
+                ready: false,
+                message: "还没有可用的默认上传链。请先连接一个云端存储。".into(),
+            }),
+        }
+    }
 }
 
 #[tauri::command]

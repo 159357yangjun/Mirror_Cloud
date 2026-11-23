@@ -81,7 +81,7 @@ pub struct BootstrapSnapshot {
     providers: Vec<ProviderSummary>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TyporaIntegrationInfo {
     pub command: String,

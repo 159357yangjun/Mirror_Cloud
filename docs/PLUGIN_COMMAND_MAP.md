@@ -95,6 +95,8 @@
 
 `get_global_shortcut_info`、`set_global_shortcut_enabled`、`get_windows_context_menu_info`、`install_windows_context_menu`、`uninstall_windows_context_menu`、`get_local_api_info`、`regenerate_local_api_token`、`get_typora_integration_info`、`open_typora`（来源 `commands/integrations.rs`）。
 
+**P2 落地（2026-11-23）**：9 条命令逻辑迁入内置插件 `crates/plugins/integrations-os`，内核 `commands/integrations.rs` 改为薄包装，统一经 `kernel.invoke("integrations-os", "integrations.<method>", payload)` 委托。快捷键组合、右键菜单注册表键与命令引号等字面量随实现迁入插件 crate；`commands/integrations.rs` 保留 Local HTTP API、托盘、快捷键事件与 `get_system_diagnostics` 等宿主侧实现。插件经注入式 `IntegrationsHost` trait（9 方法）访问 `AppHandle` 与 `AppState`，由 `lib.rs` setup 在 `app.manage` 之后注册 override。
+
 ### `ai-assistant`（3）
 
 `get_ai_settings`、`save_ai_settings`、`ai_plan_workflow`（来源 `commands/plugins.rs`，P2 拆出）。

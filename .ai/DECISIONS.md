@@ -82,4 +82,12 @@
 - 插件边界：三个 provider 插件不暴露 IPC 命令（`plugin_invoke` 返回 `unknown_method`），能力经 `ProviderRegistry` 提供给宿主；其 `manifest` 复用装配表已声明的 `provider.*` 贡献，经 `register_override` 注册进 kernel。
 - 验证口径：本机 `cargo check --workspace --tests` 与 `cargo test`（provider/workflow/publish-strategy/kernel/plugin-host 共 30 项）通过；`cargo test -p image-hosting-platform-desktop provider_factory` 因 gnu 工具链链接的测试二进制在本机加载失败（`STATUS_ENTRYPOINT_NOT_FOUND`）无法运行，交云端 CI（MSVC）判定。
 
+## 2026-11-23 — P2：integrations-os 插件迁移与注入式宿主 trait
+
+- 迁移方式：9 条集成命令的逻辑迁入内置插件 `crates/plugins/integrations-os`（`PluginId=integrations-os`，manifest 权限 `FsPaths`，贡献 `tray.integrations`），内核 `commands/integrations.rs` 改为薄包装，统一经 `state.kernel.read().await.invoke("integrations-os", "integrations.<method>", payload)` 委托，`open_typora` 等返回值经 `serde_json::from_value` 还原；命令名、入参（含 `set_global_shortcut_enabled` 的 `enabled` 布尔）对前端不变。
+- 宿主注入：插件不直接依赖 Tauri/`src-tauri`，改用注入式 `IntegrationsHost` trait（9 方法：全局快捷键注册/注销、可执行路径、数据目录、Local API token 读写、运行状态、默认链路预检），由 `commands/integrations.rs` 的 `AppIntegrationsHost`（持有 `AppHandle` + `AppState`）实现，`lib.rs` setup 在 `app.manage(state)` 之后构造插件并 `kernel.register_override`（因需要 AppState，必须在 `app.manage` 之后，用 `tauri::async_runtime::block_on` 写 kernel）。
+- 保留边界：Local HTTP API、托盘图标、全局快捷键事件、`get_system_diagnostics` 等宿主侧实现留在内核；视图类型补 `Deserialize` 以支持薄包装往返。
+- 门禁随源码搬位：`scripts/check_user_flow.py` 对快捷键组合、右键菜单注册表键与命令引号等字面量的断言，由 `commands/integrations.rs` 改指向插件 crate（命令名与注册断言仍指向内核），不放宽任何检查。
+- 验证口径：本机 `cargo check --workspace --tests`（gnu 工具链）exit 0，`cargo test -p plugin-integrations-os` 6 项全过；静态门（`validate.py`/`check_contracts.py`/`check_plugin_contracts.py`/`check_kernel_deps.py`/`check_user_flow.py` 等）通过，`check_user_flow.py` 自指纹行在提交前对 HEAD blob 必然红，提交后转绿。
+
 

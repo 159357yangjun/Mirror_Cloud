@@ -997,6 +997,7 @@ print(f'user-flow section [v1.3 architecture] | checks so far: {len(checks)}')
 
 # v1.3.1 integration/performance architecture.
 integrations = text('apps/desktop/src-tauri/src/commands/integrations.rs')
+integrations_plugin = text('crates/plugins/integrations-os/src/lib.rs')
 settings_page = text('apps/desktop/src/pages/SettingsPage.tsx')
 cargo_desktop = text('apps/desktop/src-tauri/Cargo.toml')
 cargo_root = text('Cargo.toml')
@@ -1035,8 +1036,8 @@ require('CommandOrControl+Shift+U' in integrations and 'publish_clipboard_from_s
 require('.unregister(GLOBAL_SHORTCUT)' in integrations and 'GLOBAL_SHORTCUT_ENABLED_KEY' in integrations, 'disabling global shortcut releases the OS registration and persists preference')
 require('write_text(text.clone())' in integrations and 'integration://shortcut-uploaded' in integrations, 'global shortcut writes the final URL back to clipboard')
 require('--shell-upload' in main_rs and 'write_windows_clipboard' in main_rs, 'Windows shell upload mode publishes and copies the final URL')
-require('SystemFileAssociations' in integrations and 'image' in integrations and 'HKCU' in integrations and 'install_windows_context_menu' in integrations, 'Windows image context menu uses current-user registry scope')
-require(r'\"{}\" --shell-upload --data-dir \"{}\" -- \"%1\"' in integrations, 'Windows context-menu command forwards the selected path with explicit quoting')
+require('SystemFileAssociations' in integrations_plugin and 'image' in integrations_plugin and 'HKCU' in integrations_plugin and 'install_windows_context_menu' in integrations_plugin and 'commands::integrations::install_windows_context_menu' in lib, 'Windows image context menu uses current-user registry scope')
+require(r'\"{}\" --shell-upload --data-dir \"{}\" -- \"%1\"' in integrations_plugin, 'Windows context-menu command forwards the selected path with explicit quoting')
 require('GlobalShortcutInfo' in types and 'WindowsContextMenuInfo' in types and '全局快捷上传' in settings_page and 'Windows 右键上传' in settings_page, 'Settings exposes real global shortcut and Explorer integration controls')
 require('async fn move_object' in storage_core and 'async fn create_dir' in storage_core, 'StorageProvider port exposes cloud move and directory creation capabilities')
 require('self.operator.rename(from, to)' in storage_opendal and '.create_dir(&format!' in storage_opendal, 'OpenDAL adapter implements native move and create-directory operations')

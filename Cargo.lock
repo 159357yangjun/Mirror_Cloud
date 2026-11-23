@@ -2324,6 +2324,7 @@ dependencies = [
  "plugin-ai-assistant",
  "plugin-cloud-browser",
  "plugin-diagnostics",
+ "plugin-integrations-os",
  "plugin-portable-migration",
  "plugin-provider-gitee",
  "plugin-provider-github",
@@ -3599,6 +3600,20 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "tokio",
+]
+
+[[package]]
+name = "plugin-integrations-os"
+version = "1.4.16"
+dependencies = [
+ "async-trait",
+ "credential-store",
+ "kernel-api",
+ "persistence-sqlite",
+ "serde",
+ "serde_json",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]

@@ -228,9 +228,26 @@ pub fn run() {
                 local_api_running: local_api_running.clone(),
                 kernel: Arc::new(RwLock::new(kernel)),
             };
+            // P2：系统集成（快捷键/右键菜单/Typora/Local HTTP API）换成真实实现。
+            // 宿主实现 `AppIntegrationsHost` 需要 AppState，故先克隆一份，再在 `app.manage`
+            // 之后注册；内核此时已装入 AppState，注册失败会在启动期暴露。
+            let integrations_state = state.clone();
+            let integrations_runtime = state.clone();
             app.manage(state);
             app.manage(commands::updater::new_pending_store());
             app.manage(commands::plugin_import::new_import_store());
+            let integrations_host = Arc::new(commands::integrations::AppIntegrationsHost::new(
+                app.handle().clone(),
+                integrations_state,
+            ));
+            let integrations = Arc::new(plugin_integrations_os::IntegrationsOsPlugin::new(
+                integrations_runtime.settings.clone(),
+                integrations_runtime.credentials.clone(),
+                integrations_host,
+            ));
+            tauri::async_runtime::block_on(integrations_runtime.kernel.write())
+                .register_override(integrations.clone())
+                .map_err(|error| std::io::Error::other(error.to_string()))?;
             commands::integrations::setup_tray(app)?;
             commands::integrations::setup_global_shortcut(app)?;
             commands::integrations::start_local_http_api(

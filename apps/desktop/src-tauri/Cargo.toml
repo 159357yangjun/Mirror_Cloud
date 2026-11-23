@@ -36,6 +36,7 @@ plugin-provider-opendal-extra = { path = "../../../crates/plugins/provider-opend
 plugin-reconcile = { path = "../../../crates/plugins/reconcile" }
 plugin-cloud-browser = { path = "../../../crates/plugins/cloud-browser" }
 plugin-portable-migration = { path = "../../../crates/plugins/portable-migration" }
+plugin-integrations-os = { path = "../../../crates/plugins/integrations-os" }
 provider-registry = { path = "../../../crates/provider-registry" }
 remote-index = { path = "../../../crates/remote-index" }
 plugin-runtime = { path = "../../../crates/plugin-runtime" }

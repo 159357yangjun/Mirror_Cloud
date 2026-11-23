@@ -29,6 +29,7 @@ members = [
   "crates/plugins/reconcile",
   "crates/plugins/cloud-browser",
   "crates/plugins/portable-migration",
+  "crates/plugins/integrations-os",
 ]
 
 [workspace.package]
