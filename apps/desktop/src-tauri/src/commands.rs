@@ -1645,7 +1645,7 @@ async fn run_clipboard_workflow_publish_task(
         emit_task(&app, task_id, "preparing", 4, None);
 
         let png = tokio::task::spawn_blocking(move || {
-            image_processing::encode_rgba_png(&rgba, width, height)
+            plugin_image_transform::encode_rgba_png(&rgba, width, height)
         })
         .await
         .map_err(|error| format!("剪贴板图片编码任务失败: {error}"))?

@@ -1,12 +1,19 @@
 [package]
-name = "image-processing"
+name = "plugin-image-transform"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
+async-trait.workspace = true
+base64.workspace = true
 bytes.workspace = true
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp"] }
+kernel-api = { path = "../../kernel-api" }
 serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 webp = "0.3.1"
+
+[dev-dependencies]
+tokio.workspace = true

@@ -11,7 +11,7 @@ members = [
   "crates/storage-github",
   "crates/storage-gitee",
   "crates/persistence-sqlite",
-  "crates/image-processing",
+  "crates/plugins/image-transform",
   "crates/workflow-engine",
   "crates/plugin-runtime",
   "crates/kernel-api",

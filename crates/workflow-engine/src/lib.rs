@@ -1,7 +1,7 @@
 use bytes::Bytes;
 use chrono::{Datelike, Utc};
 use domain::{PublishTarget, Workflow, WorkflowStep};
-use image_processing::{ImageTransformSpec, OutputImageFormat, process_image};
+use plugin_image_transform::{ImageTransformSpec, OutputImageFormat, process_image};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
 use uuid::Uuid;

@@ -2316,7 +2316,6 @@ dependencies = [
  "domain",
  "futures",
  "hex",
- "image-processing",
  "kernel",
  "kernel-api",
  "mime_guess",
@@ -2324,6 +2323,7 @@ dependencies = [
  "plugin-ai-assistant",
  "plugin-cloud-browser",
  "plugin-diagnostics",
+ "plugin-image-transform",
  "plugin-integrations-os",
  "plugin-portable-migration",
  "plugin-provider-gitee",
@@ -2356,17 +2356,6 @@ dependencies = [
  "tracing",
  "uuid",
  "workflow-engine",
-]
-
-[[package]]
-name = "image-processing"
-version = "1.4.16"
-dependencies = [
- "bytes",
- "image",
- "serde",
- "thiserror 2.0.21",
- "webp",
 ]
 
 [[package]]
@@ -3600,6 +3589,22 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "tokio",
+]
+
+[[package]]
+name = "plugin-image-transform"
+version = "1.4.16"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "bytes",
+ "image",
+ "kernel-api",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "webp",
 ]
 
 [[package]]
@@ -7112,7 +7117,7 @@ dependencies = [
  "chrono",
  "domain",
  "hex",
- "image-processing",
+ "plugin-image-transform",
  "sha2 0.10.9",
  "thiserror 2.0.21",
  "uuid",

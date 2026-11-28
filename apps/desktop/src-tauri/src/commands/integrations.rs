@@ -503,7 +503,8 @@ async fn publish_clipboard_from_shortcut(
         .map_err(|error| format!("读取剪贴板任务失败: {error}"))??;
 
     let png = tokio::task::spawn_blocking(move || {
-        image_processing::encode_rgba_png(&rgba, width, height).map_err(|error| error.to_string())
+        plugin_image_transform::encode_rgba_png(&rgba, width, height)
+            .map_err(|error| error.to_string())
     })
     .await
     .map_err(|error| format!("编码剪贴板图片任务失败: {error}"))??;

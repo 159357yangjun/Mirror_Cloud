@@ -90,4 +90,12 @@
 - 门禁随源码搬位：`scripts/check_user_flow.py` 对快捷键组合、右键菜单注册表键与命令引号等字面量的断言，由 `commands/integrations.rs` 改指向插件 crate（命令名与注册断言仍指向内核），不放宽任何检查。
 - 验证口径：本机 `cargo check --workspace --tests`（gnu 工具链）exit 0，`cargo test -p plugin-integrations-os` 6 项全过；静态门（`validate.py`/`check_contracts.py`/`check_plugin_contracts.py`/`check_kernel_deps.py`/`check_user_flow.py` 等）通过，`check_user_flow.py` 自指纹行在提交前对 HEAD blob 必然红，提交后转绿。
 
+## 2026-11-23 — P2：image-transform 插件迁移（数据面能力，非 IPC 命令）
+
+- 迁移方式：独立 crate `crates/image-processing` 整体迁入内置插件 `crates/plugins/image-transform`（`plugin-image-transform`），`process_image`/`encode_rgba_png` 与 `ImageProcessingError`/`OutputImageFormat`/`ImageTransformSpec`/`ProcessedImage` 原样随迁；原 crate 经 `git rm -r` 删除。
+- 边界：该插件不占内核命令，属能力贡献（`ContributionPoint::ImageOp`，贡献 `image.resize`）；内核消费方改为直接依赖插件 crate——`crates/workflow-engine/src/lib.rs`（`use plugin_image_transform::{ImageTransformSpec, OutputImageFormat, process_image}`）、`apps/desktop/src-tauri/src/commands.rs:1648` 与 `apps/desktop/src-tauri/src/commands/integrations.rs:506`（`plugin_image_transform::encode_rgba_png`）；无薄包装层，前端调用不变。
+- 插件方法：`image.transform`（payload `data`/`mimeType`/`extension`/`spec` → 返回 `data`/`mimeType`/`extension`/`width`/`height`/`transformed`）、`image.encode_png`（`rgba`/`width`/`height` → `{data}`）。
+- 契约修正：`ImageTransformSpec` 补 `#[serde(rename_all = "camelCase")]`，使 JSON 的 `maxWidth`/`maxHeight` 正确映射（此前 serde 静默忽略未知字段，缩放不生效）；`ProcessedImage` 的 `Bytes` 体未直接序列化，`transform` 改显式构造 camelCase JSON（`data` 仍为 base64）。
+- 验证口径：本机 `cargo check --workspace --tests`（gnu 工具链）exit 0，`cargo test -p plugin-image-transform` 5 项全过；静态门（validate/contracts/plugin_contracts/kernel_deps/user_flow/release_version/docs_site/workflow_action_pins/tauri_dependency_family）全绿，`check_user_flow.py` 642/642。
+
 

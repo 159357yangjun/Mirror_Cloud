@@ -97,6 +97,12 @@
 
 **P2 落地（2026-11-23）**：9 条命令逻辑迁入内置插件 `crates/plugins/integrations-os`，内核 `commands/integrations.rs` 改为薄包装，统一经 `kernel.invoke("integrations-os", "integrations.<method>", payload)` 委托。快捷键组合、右键菜单注册表键与命令引号等字面量随实现迁入插件 crate；`commands/integrations.rs` 保留 Local HTTP API、托盘、快捷键事件与 `get_system_diagnostics` 等宿主侧实现。插件经注入式 `IntegrationsHost` trait（9 方法）访问 `AppHandle` 与 `AppState`，由 `lib.rs` setup 在 `app.manage` 之后注册 override。
 
+### `image-transform`（0 条命令，贡献点 `image.resize`）
+
+该组不占内核命令，属于能力贡献（`ContributionPoint::ImageOp`），无 `invoke(` 入口。
+
+**P2 落地（2026-11-23）**：原独立 crate `crates/image-processing` 整体迁入内置插件 `crates/plugins/image-transform`（`plugin-image-transform`），`process_image` / `encode_rgba_png` 与 `ImageProcessingError`/`OutputImageFormat`/`ImageTransformSpec`/`ProcessedImage` 随迁。内核消费方改为直接依赖插件 crate：`crates/workflow-engine`（`use plugin_image_transform::{…process_image…}`）、`commands.rs` 与 `commands/integrations.rs`（`plugin_image_transform::encode_rgba_png`）。插件暴露两个方法 `image.transform`（payload `data`/`mimeType`/`extension`/`spec`，返回 `data` 等 camelCase 字段）与 `image.encode_png`（`rgba`/`width`/`height`），供内核发布管线复用同一份实现；`ImageTransformSpec` 补 `#[serde(rename_all = "camelCase")]`，与插件 JSON 契约对齐。原 `crates/image-processing` 已删除。
+
 ### `ai-assistant`（3）
 
 `get_ai_settings`、`save_ai_settings`、`ai_plan_workflow`（来源 `commands/plugins.rs`，P2 拆出）。

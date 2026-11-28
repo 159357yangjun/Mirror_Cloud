@@ -20,7 +20,7 @@ chrono.workspace = true
 credential-store = { path = "../../../crates/credential-store" }
 domain = { path = "../../../crates/domain" }
 hex.workspace = true
-image-processing = { path = "../../../crates/image-processing" }
+plugin-image-transform = { path = "../../../crates/plugins/image-transform" }
 kernel = { path = "../../../crates/kernel" }
 kernel-api = { path = "../../../crates/kernel-api" }
 futures.workspace = true

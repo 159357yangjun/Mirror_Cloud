@@ -211,6 +211,11 @@ pub fn run() {
             kernel
                 .register_override(portable.clone())
                 .map_err(|error| std::io::Error::other(error.to_string()))?;
+            // P2：图片处理换成真实实现（`process_image`/`encode_rgba_png` 自
+            // `crates/image-processing` 迁入插件；发布管线复用同一份实现）。
+            kernel
+                .register_override(Arc::new(plugin_image_transform::ImageTransformPlugin::new()))
+                .map_err(|error| std::io::Error::other(error.to_string()))?;
             let state = AppState {
                 storages,
                 assets,
