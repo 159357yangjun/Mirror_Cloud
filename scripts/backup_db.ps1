@@ -48,6 +48,16 @@ function Get-Sha256 {
     (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
 }
 
+function Get-TextSha256 {
+    param([string]$Text)
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $hash = $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($Text))
+        return ([BitConverter]::ToString($hash) -replace '-', '').ToLowerInvariant()
+    }
+    finally { $sha.Dispose() }
+}
+
 $source = Resolve-DatabasePath -Explicit $DatabasePath
 $sourceDir = Split-Path -Parent $source
 $stem = [IO.Path]::GetFileNameWithoutExtension($source)
@@ -61,10 +71,12 @@ $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $target = Join-Path $OutDir "$stem-$stamp.sqlite3"
 
 $sqlite3 = Get-Command sqlite3 -ErrorAction SilentlyContinue
+$usedBackup = $false
 if ($sqlite3 -and -not $Verify) {
     # 在线备份：包含未 checkpoint 的 WAL 内容
     & $sqlite3.Path $source ".backup '$target'"
     if ($LASTEXITCODE -ne 0) { throw "sqlite3 .backup 失败（exit=$LASTEXITCODE）" }
+    $usedBackup = $true
 }
 else {
     Copy-Item -LiteralPath $source -Destination $target -Force
@@ -77,7 +89,6 @@ else {
 $sourceHash = Get-Sha256 -Path $source
 $targetHash = Get-Sha256 -Path $target
 $targetInfo = Get-Item -LiteralPath $target
-"$targetHash  $($targetInfo.Name)" | Set-Content -LiteralPath "$target.sha256" -Encoding ascii
 
 $walNote = ''
 if (Test-Path -LiteralPath "$source-wal") {
@@ -85,13 +96,36 @@ if (Test-Path -LiteralPath "$source-wal") {
     if (-not $sqlite3) { $walNote = "；源库存在 WAL（$walSize bytes），已一并复制 -wal/-shm" }
 }
 
-if ($sourceHash -ne $targetHash) {
+# 校验口径随备份方式而定：
+# - 文件复制（Copy-Item）：字节级哈希，源/副本必须逐字节一致；
+# - sqlite3 .backup：逻辑级一致性快照，会重写页布局，字节哈希不适用，
+#   改用 .dump 逻辑哈希比对 + 副本 integrity_check 校验。
+if ($usedBackup) {
+    $sourceDump = (& $sqlite3.Path $source ".dump" 2>&1 | Out-String)
+    $targetDump = (& $sqlite3.Path $target ".dump" 2>&1 | Out-String)
+    if ((Get-TextSha256 -Text $sourceDump) -ne (Get-TextSha256 -Text $targetDump)) {
+        throw "备份逻辑校验失败：源/副本 .dump 内容不一致"
+    }
+    $integrity = (& $sqlite3.Path $target "PRAGMA integrity_check;" 2>&1 | Select-Object -First 1)
+    if ($integrity -ne 'ok') {
+        throw "备份完整性校验失败：副本 integrity_check=$integrity"
+    }
+    $fingerprint = Get-TextSha256 -Text $targetDump
+    $verifyLabel = 'dump'
+}
+elseif ($sourceHash -ne $targetHash) {
     throw "备份校验失败：源 $sourceHash ≠ 副本 $targetHash"
 }
+else {
+    $fingerprint = $targetHash
+    $verifyLabel = 'sha256'
+}
+
+"$fingerprint  $($targetInfo.Name)" | Set-Content -LiteralPath "$target.sha256" -Encoding ascii
 
 "backup=$target"
 "size=$($targetInfo.Length)"
-"sha256=$targetHash"
+"$verifyLabel=$fingerprint"
 "source=$source$walNote"
 "ok=true"
 
