@@ -18,8 +18,7 @@ use persistence_sqlite::{
 use plugin_runtime::{PluginContext, PluginHook, PluginManifest, PluginPermission};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
-use storage_core::{StorageEntry, StorageProvider, UploadRequest};
+use storage_core::{StorageEntry, StorageProvider};
 use storage_gitee::{GiteeCredentials, GiteeStorage, GiteeStorageConfig};
 use storage_github::{GitHubCredentials, GitHubStorage, GitHubStorageConfig};
 use storage_opendal::{
@@ -2119,6 +2118,15 @@ impl plugin_cloud_browser::TaskEventSink for AppTaskEventSink {
     }
 }
 
+/// 同一个宿主出口同时满足 `plugin_publish_strategy::TaskEventSink`：副本修复复用
+/// 与云端浏览相同的 `task://updated` 事件载荷。
+#[async_trait]
+impl plugin_publish_strategy::TaskEventSink for AppTaskEventSink {
+    async fn emit_task(&self, task_id: Uuid, status: &str, progress: u8, error: Option<String>) {
+        emit_task(&self.app, task_id, status, progress, error);
+    }
+}
+
 /// Host side of `plugin_cloud_browser::GalleryDeleteRunner`.
 pub(crate) struct AppGalleryDeleteRunner {
     plugins: persistence_sqlite::PluginRepository,
@@ -2653,243 +2661,15 @@ async fn publish_group_bytes(
 }
 
 #[tauri::command]
-pub async fn repair_asset(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    asset_id: String,
-) -> CmdResult<String> {
-    let asset_uuid = Uuid::parse_str(&asset_id).map_err(|error| error.to_string())?;
-    let context = state
-        .assets
-        .repair_context(asset_uuid)
-        .await
-        .map_err(|error| error.to_string())?
-        .ok_or("Asset not found")?;
-    let task = state
-        .tasks
-        .create(
-            "repair_asset",
-            json!({"assetId": asset_id, "assetName": context.name}),
-        )
+pub async fn repair_asset(state: State<'_, AppState>, asset_id: String) -> CmdResult<String> {
+    // P2：副本修复在 `plugin-publish-strategy`，命令只做边界转换。
+    let payload = json!({ "assetId": asset_id });
+    let kernel = state.kernel.read().await;
+    let value = kernel
+        .invoke("publish-strategy", "publishStrategy.repair_asset", &payload)
         .await
         .map_err(|error| error.to_string())?;
-    let app_state = state.inner().clone();
-    let task_id = task.id;
-    tauri::async_runtime::spawn(async move {
-        run_repair_task(app, app_state, asset_uuid, task_id).await;
-    });
-    Ok(task_id.to_string())
-}
-
-async fn run_repair_task(app: AppHandle, state: AppState, asset_id: Uuid, task_id: Uuid) {
-    let result: CmdResult<()> = async {
-        state
-            .tasks
-            .mark_preparing(task_id, 5)
-            .await
-            .map_err(|error| error.to_string())?;
-        emit_task(&app, task_id, "preparing", 5, None);
-
-        let context = state
-            .assets
-            .repair_context(asset_id)
-            .await
-            .map_err(|error| error.to_string())?
-            .ok_or("Asset not found")?;
-        let failed = context
-            .deployments
-            .iter()
-            .filter(|deployment| matches!(deployment.status.as_str(), "failed" | "degraded"))
-            .cloned()
-            .collect::<Vec<_>>();
-        if failed.is_empty() {
-            state
-                .tasks
-                .complete(task_id)
-                .await
-                .map_err(|error| error.to_string())?;
-            emit_task(&app, task_id, "completed", 100, None);
-            return Ok(());
-        }
-
-        let mut source_bytes = None;
-        for source in context
-            .deployments
-            .iter()
-            .filter(|deployment| deployment.status == "online")
-        {
-            let Some(storage) = state
-                .storages
-                .get(source.storage_id)
-                .await
-                .map_err(|error| error.to_string())?
-            else {
-                continue;
-            };
-            let Ok(provider) = build_provider(&state, &storage) else {
-                continue;
-            };
-            if !provider.capabilities().download {
-                continue;
-            }
-            if let Ok(bytes) = provider.download(&source.remote_path).await {
-                let actual_hash = hex::encode(Sha256::digest(bytes.as_ref()));
-                if actual_hash == context.content_hash {
-                    source_bytes = Some(bytes);
-                    break;
-                }
-                let message = format!(
-                    "远端内容哈希不匹配：期望 {}，实际 {}。该副本不会用于修复。",
-                    context.content_hash, actual_hash
-                );
-                let _ = state
-                    .assets
-                    .update_deployment_result(
-                        source.deployment_id,
-                        DeploymentStatus::Degraded,
-                        None,
-                        Some(message),
-                        // The bytes came back different. That is neither a transport failure nor a
-                        // refusal by the provider, so it lands on Rejected rather than borrowing a
-                        // kind that would imply retrying or reconfiguring.
-                        Some(domain::StorageErrorKind::Rejected),
-                    )
-                    .await;
-            }
-        }
-        let bytes = source_bytes.ok_or(
-            "没有可下载且哈希校验通过的健康副本，已停止修复，避免把错误内容扩散到其他云端",
-        )?;
-
-        state
-            .tasks
-            .mark_running(task_id, 35)
-            .await
-            .map_err(|error| error.to_string())?;
-        emit_task(&app, task_id, "running", 35, None);
-
-        let total = failed.len();
-        let mut remaining_failures = Vec::new();
-        for (index, deployment) in failed.into_iter().enumerate() {
-            let storage = match state
-                .storages
-                .get(deployment.storage_id)
-                .await
-                .map_err(|error| error.to_string())?
-            {
-                Some(storage) => storage,
-                None => {
-                    let error = "Storage no longer exists".to_string();
-                    state
-                        .assets
-                        .update_deployment_result(
-                            deployment.deployment_id,
-                            DeploymentStatus::Failed,
-                            None,
-                            Some(error.clone()),
-                            // No StorageError was produced here - the local storage record is
-                            // gone - but NotFound is still honest: nothing works until the
-                            // target is configured again.
-                            Some(domain::StorageErrorKind::NotFound),
-                        )
-                        .await
-                        .map_err(|db_error| db_error.to_string())?;
-                    remaining_failures.push(error);
-                    continue;
-                }
-            };
-            let provider = match build_provider(&state, &storage) {
-                Ok(provider) => provider,
-                Err(error) => {
-                    state
-                        .assets
-                        .update_deployment_result(
-                            deployment.deployment_id,
-                            DeploymentStatus::Failed,
-                            None,
-                            Some(error.clone()),
-                            // build_provider only fails for a missing or unusable credential
-                            // reference, which the user can act on. Asserted by a gate below.
-                            Some(domain::StorageErrorKind::Authentication),
-                        )
-                        .await
-                        .map_err(|db_error| db_error.to_string())?;
-                    remaining_failures.push(format!("{}: {error}", storage.name));
-                    continue;
-                }
-            };
-            match provider
-                .upload(UploadRequest {
-                    path: deployment.remote_path.clone(),
-                    content_type: Some(context.mime_type.clone()),
-                    body: bytes.clone(),
-                })
-                .await
-            {
-                Ok(upload) => {
-                    state
-                        .assets
-                        .update_deployment_result(
-                            deployment.deployment_id,
-                            DeploymentStatus::Online,
-                            upload.public_url,
-                            None,
-                            None,
-                        )
-                        .await
-                        .map_err(|error| error.to_string())?;
-                }
-                Err(error) => {
-                    let message = error.to_string();
-                    state
-                        .assets
-                        .update_deployment_result(
-                            deployment.deployment_id,
-                            DeploymentStatus::Failed,
-                            None,
-                            Some(message.clone()),
-                            Some(error.kind()),
-                        )
-                        .await
-                        .map_err(|db_error| db_error.to_string())?;
-                    remaining_failures.push(format!("{}: {message}", storage.name));
-                }
-            }
-
-            let progress = 35 + (((index + 1) * 55) / total) as u8;
-            state
-                .tasks
-                .mark_running(task_id, progress)
-                .await
-                .map_err(|error| error.to_string())?;
-            emit_task(&app, task_id, "running", progress, None);
-        }
-
-        if remaining_failures.is_empty() {
-            state
-                .tasks
-                .complete(task_id)
-                .await
-                .map_err(|error| error.to_string())?;
-        } else {
-            state
-                .tasks
-                .complete_with_note(
-                    task_id,
-                    format!("仍有云端副本修复失败：{}", remaining_failures.join(" | ")),
-                )
-                .await
-                .map_err(|error| error.to_string())?;
-        }
-        emit_task(&app, task_id, "completed", 100, None);
-        Ok(())
-    }
-    .await;
-
-    if let Err(error) = result {
-        let _ = state.tasks.fail(task_id, error.clone()).await;
-        emit_task(&app, task_id, "failed", 100, Some(error));
-    }
+    serde_json::from_value(value).map_err(|error| error.to_string())
 }
 
 #[tauri::command]

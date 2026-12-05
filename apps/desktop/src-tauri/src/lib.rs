@@ -142,12 +142,21 @@ pub fn run() {
                     groups.clone(),
                 )))
                 .map_err(|error| std::io::Error::other(error.to_string()))?;
-            // P2：发布策略（多云组创建/列出/删除）换成真实实现；默认目标守卫与管线清理仍留内核。
+            // P2：发布策略（多云组创建/列出/删除/副本修复）换成真实实现；默认目标守卫与管线清理仍留内核。
+            // 插件经 `TaskEventSink` 上报后台任务，经 `ProviderRegistry` + `CredentialStore` 构建 provider。
+            let task_events = Arc::new(commands::AppTaskEventSink {
+                app: app.handle().clone(),
+            });
             kernel
                 .register_override(Arc::new(
                     plugin_publish_strategy::PublishStrategyPlugin::new(
                         storages.clone(),
                         groups.clone(),
+                        assets.clone(),
+                        tasks.clone(),
+                        credentials.clone(),
+                        services::provider_factory::provider_registry(),
+                        task_events.clone(),
                     ),
                 ))
                 .map_err(|error| std::io::Error::other(error.to_string()))?;
@@ -179,9 +188,6 @@ pub fn run() {
                 .map_err(|error| std::io::Error::other(error.to_string()))?;
             // P2：云端文件浏览换成真实实现（浏览/分享/预览/删除/下载/移动 + 批量任务）。
             // 插件不依赖 tauri：`TaskEventSink` 与 `GalleryDeleteRunner` 由宿主注入。
-            let task_events = Arc::new(commands::AppTaskEventSink {
-                app: app.handle().clone(),
-            });
             let gallery_delete = Arc::new(commands::AppGalleryDeleteRunner::new(
                 plugins.clone(),
                 settings.clone(),

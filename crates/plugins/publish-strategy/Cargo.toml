@@ -6,11 +6,18 @@ license.workspace = true
 
 [dependencies]
 async-trait.workspace = true
+credential-store = { path = "../../credential-store" }
+domain = { path = "../../domain" }
+hex.workspace = true
 kernel-api = { path = "../../kernel-api" }
 persistence-sqlite = { path = "../../persistence-sqlite" }
+provider-registry = { path = "../../provider-registry" }
 serde_json.workspace = true
+sha2.workspace = true
+storage-core = { path = "../../storage-core" }
+task-engine = { path = "../../task-engine" }
+tokio.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
 chrono.workspace = true
-tokio.workspace = true

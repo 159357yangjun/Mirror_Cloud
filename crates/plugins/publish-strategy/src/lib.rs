@@ -1,21 +1,32 @@
-//! `publish-strategy` 内置插件：多云组（Storage Group）的创建、列出与删除。
+//! `publish-strategy` 内置插件：多云组（Storage Group）的创建、列出、删除与云端副本修复。
 //!
 //! 迁移自 `apps/desktop/src-tauri/src/commands.rs` 的 `create_storage_group` /
-//! `list_storage_groups` / `delete_storage_group`（P2）。群组 CRUD 与视图映射在此单份实现；
-//! 「默认上传目标」与系统默认管线维护仍归内核，命令层在委托本插件前后做这两步。
+//! `list_storage_groups` / `delete_storage_group` / `repair_asset`（P2）。群组 CRUD、
+//! 视图映射与副本修复在此单份实现；「默认上传目标」与系统默认管线维护仍归内核，
+//! 命令层在委托本插件前后做这两步。
 //!
-//! `repair_asset`（副本修复）暂留内核：它依赖 `build_provider` 与 `tauri::AppHandle` 事件，
-//! 待 P3 抽出 provider factory 与任务事件再迁入（见 `docs/PLUGIN_COMMAND_MAP.md` 偏差记录）。
+//! 插件不依赖 tauri：`TaskEventSink` 替代 `emit_task`，`ProviderRegistry` +
+//! `CredentialStore` 替代内核 `build_provider`，均由宿主注入。
 
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use credential_store::CredentialStore;
+use domain::{DeploymentStatus, StorageErrorKind};
+use hex;
 use kernel_api::{
     BuiltinPlugin, Capability, Contribution, ContributionPoint, InvokeErrorCode, PluginFailure,
     PluginId, PluginKind, PluginManifestV2,
 };
 use persistence_sqlite::{
-    NewStorageGroupMember, StorageGroupRecord, StorageGroupRepository, StorageRecord,
-    StorageRepository,
+    AssetRepository, NewStorageGroupMember, StorageGroupRecord, StorageGroupRepository,
+    StorageRecord, StorageRepository,
 };
+use provider_registry::ProviderRegistry;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use storage_core::{StorageProvider, UploadRequest};
+use task_engine::TaskEngine;
 use uuid::Uuid;
 
 /// 插件 id（与 `crates/kernel/src/builtin.rs` 装配表一致）。
@@ -50,18 +61,46 @@ pub fn manifest() -> PluginManifestV2 {
     }
 }
 
-/// 发布策略插件：存储与多云组仓储（群组校验需要读取存储记录）。
+/// 宿主注入的后台任务事件出口：替代 `commands.rs` 的 `emit_task`。
+///
+/// 副本修复在后台任务里推进进度与终态，插件不在内部持有 `AppHandle`。
+#[async_trait]
+pub trait TaskEventSink: Send + Sync {
+    async fn emit_task(&self, task_id: Uuid, status: &str, progress: u8, error: Option<String>);
+}
+
+/// 发布策略插件：存储、多云组与资产仓储，任务引擎，凭据库与 provider 注册表，
+/// 以及后台任务事件出口。
 pub struct PublishStrategyPlugin {
     storages: StorageRepository,
     groups: StorageGroupRepository,
+    assets: AssetRepository,
+    tasks: TaskEngine,
+    credentials: CredentialStore,
+    registry: Arc<ProviderRegistry>,
+    events: Arc<dyn TaskEventSink>,
     manifest: PluginManifestV2,
 }
 
 impl PublishStrategyPlugin {
-    pub fn new(storages: StorageRepository, groups: StorageGroupRepository) -> Self {
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        storages: StorageRepository,
+        groups: StorageGroupRepository,
+        assets: AssetRepository,
+        tasks: TaskEngine,
+        credentials: CredentialStore,
+        registry: Arc<ProviderRegistry>,
+        events: Arc<dyn TaskEventSink>,
+    ) -> Self {
         Self {
             storages,
             groups,
+            assets,
+            tasks,
+            credentials,
+            registry,
+            events,
             manifest: manifest(),
         }
     }
@@ -209,6 +248,267 @@ impl PublishStrategyPlugin {
             .map_err(|error| internal(error.to_string()))?;
         Ok(json!({ "ok": true }))
     }
+
+    /// `publishStrategy.repair_asset`：用在线且哈希匹配的副本重建失败/降级云端副本。
+    ///
+    /// 入参 `{ "assetId": "..." }`，返回 `{ "taskId": "..." }`。校验与建任务同步完成，
+    /// 后台修复任务在插件内 `tokio::spawn` 派生，不依赖 tauri 运行时。
+    async fn repair_asset(&self, payload: &Value) -> Result<Value, PluginFailure> {
+        let raw_id = payload
+            .get("assetId")
+            .and_then(Value::as_str)
+            .ok_or_else(|| invalid("assetId missing"))?;
+        let asset_uuid =
+            Uuid::parse_str(raw_id).map_err(|error| invalid(&format!("asset id: {error}")))?;
+        let context = self
+            .assets
+            .repair_context(asset_uuid)
+            .await
+            .map_err(|error| internal(error.to_string()))?
+            .ok_or_else(|| invalid("Asset not found"))?;
+        let task = self
+            .tasks
+            .create(
+                "repair_asset",
+                json!({ "assetId": raw_id, "assetName": context.name }),
+            )
+            .await
+            .map_err(|error| internal(error.to_string()))?;
+        let assets = self.assets.clone();
+        let storages = self.storages.clone();
+        let tasks = self.tasks.clone();
+        let credentials = self.credentials.clone();
+        let registry = self.registry.clone();
+        let events = self.events.clone();
+        tokio::spawn(async move {
+            run_repair_task(
+                assets,
+                storages,
+                tasks,
+                credentials,
+                registry,
+                events,
+                asset_uuid,
+                task.id,
+            )
+            .await;
+        });
+        Ok(json!({ "taskId": task.id.to_string() }))
+    }
+}
+
+/// 用 `ProviderRegistry` + `CredentialStore` 构建 provider，替代内核 `build_provider`。
+fn build_provider(
+    credentials: &CredentialStore,
+    registry: &Arc<ProviderRegistry>,
+    record: &StorageRecord,
+) -> Result<Arc<dyn StorageProvider>, String> {
+    registry.build(record, credentials, |key| {
+        format!("Provider {key} is not wired in this build")
+    })
+}
+
+/// 后台副本修复：逻辑与 1.4.16 `run_repair_task` 逐行一致。
+///
+/// 从在线且哈希匹配的副本下载字节，重传到每个失败/降级副本；全程不触碰 tauri，
+/// 进度与终态经 `TaskEventSink` 上报宿主。失败时标任务失败并回报错误。
+async fn run_repair_task(
+    assets: AssetRepository,
+    storages: StorageRepository,
+    tasks: TaskEngine,
+    credentials: CredentialStore,
+    registry: Arc<ProviderRegistry>,
+    events: Arc<dyn TaskEventSink>,
+    asset_id: Uuid,
+    task_id: Uuid,
+) {
+    let result: Result<(), String> = async {
+        tasks
+            .mark_preparing(task_id, 5)
+            .await
+            .map_err(|error| error.to_string())?;
+        events.emit_task(task_id, "preparing", 5, None).await;
+
+        let context = assets
+            .repair_context(asset_id)
+            .await
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| "Asset not found".to_string())?;
+        let failed = context
+            .deployments
+            .iter()
+            .filter(|deployment| matches!(deployment.status.as_str(), "failed" | "degraded"))
+            .cloned()
+            .collect::<Vec<_>>();
+        if failed.is_empty() {
+            tasks
+                .complete(task_id)
+                .await
+                .map_err(|error| error.to_string())?;
+            events.emit_task(task_id, "completed", 100, None).await;
+            return Ok(());
+        }
+
+        let mut source_bytes = None;
+        for source in context
+            .deployments
+            .iter()
+            .filter(|deployment| deployment.status == "online")
+        {
+            let Some(storage) = storages
+                .get(source.storage_id)
+                .await
+                .map_err(|error| error.to_string())?
+            else {
+                continue;
+            };
+            let Ok(provider) = build_provider(&credentials, &registry, &storage) else {
+                continue;
+            };
+            if !provider.capabilities().download {
+                continue;
+            }
+            if let Ok(bytes) = provider.download(&source.remote_path).await {
+                let actual_hash = hex::encode(Sha256::digest(bytes.as_ref()));
+                if actual_hash == context.content_hash {
+                    source_bytes = Some(bytes);
+                    break;
+                }
+                let message = format!(
+                    "远端内容哈希不匹配：期望 {}，实际 {}。该副本不会用于修复。",
+                    context.content_hash, actual_hash
+                );
+                let _ = assets
+                    .update_deployment_result(
+                        source.deployment_id,
+                        DeploymentStatus::Degraded,
+                        None,
+                        Some(message),
+                        Some(StorageErrorKind::Rejected),
+                    )
+                    .await;
+            }
+        }
+        let bytes = source_bytes.ok_or_else(|| {
+            "没有可下载且哈希校验通过的健康副本，已停止修复，避免把错误内容扩散到其他云端"
+                .to_string()
+        })?;
+
+        tasks
+            .mark_running(task_id, 35)
+            .await
+            .map_err(|error| error.to_string())?;
+        events.emit_task(task_id, "running", 35, None).await;
+
+        let total = failed.len();
+        let mut remaining_failures = Vec::new();
+        for (index, deployment) in failed.into_iter().enumerate() {
+            let storage = match storages
+                .get(deployment.storage_id)
+                .await
+                .map_err(|error| error.to_string())?
+            {
+                Some(storage) => storage,
+                None => {
+                    let error = "Storage no longer exists".to_string();
+                    assets
+                        .update_deployment_result(
+                            deployment.deployment_id,
+                            DeploymentStatus::Failed,
+                            None,
+                            Some(error.clone()),
+                            Some(StorageErrorKind::NotFound),
+                        )
+                        .await
+                        .map_err(|db_error| db_error.to_string())?;
+                    remaining_failures.push(error);
+                    continue;
+                }
+            };
+            let provider = match build_provider(&credentials, &registry, &storage) {
+                Ok(provider) => provider,
+                Err(error) => {
+                    assets
+                        .update_deployment_result(
+                            deployment.deployment_id,
+                            DeploymentStatus::Failed,
+                            None,
+                            Some(error.clone()),
+                            Some(StorageErrorKind::Authentication),
+                        )
+                        .await
+                        .map_err(|db_error| db_error.to_string())?;
+                    remaining_failures.push(format!("{}: {error}", storage.name));
+                    continue;
+                }
+            };
+            match provider
+                .upload(UploadRequest {
+                    path: deployment.remote_path.clone(),
+                    content_type: Some(context.mime_type.clone()),
+                    body: bytes.clone(),
+                })
+                .await
+            {
+                Ok(upload) => {
+                    assets
+                        .update_deployment_result(
+                            deployment.deployment_id,
+                            DeploymentStatus::Online,
+                            upload.public_url,
+                            None,
+                            None,
+                        )
+                        .await
+                        .map_err(|error| error.to_string())?;
+                }
+                Err(error) => {
+                    let message = error.to_string();
+                    assets
+                        .update_deployment_result(
+                            deployment.deployment_id,
+                            DeploymentStatus::Failed,
+                            None,
+                            Some(message.clone()),
+                            Some(error.kind()),
+                        )
+                        .await
+                        .map_err(|db_error| db_error.to_string())?;
+                    remaining_failures.push(format!("{}: {message}", storage.name));
+                }
+            }
+
+            let progress = 35 + (((index + 1) * 55) / total) as u8;
+            tasks
+                .mark_running(task_id, progress)
+                .await
+                .map_err(|error| error.to_string())?;
+            events.emit_task(task_id, "running", progress, None).await;
+        }
+
+        if remaining_failures.is_empty() {
+            tasks
+                .complete(task_id)
+                .await
+                .map_err(|error| error.to_string())?;
+        } else {
+            tasks
+                .complete_with_note(
+                    task_id,
+                    format!("仍有云端副本修复失败：{}", remaining_failures.join(" | ")),
+                )
+                .await
+                .map_err(|error| error.to_string())?;
+        }
+        events.emit_task(task_id, "completed", 100, None).await;
+        Ok(())
+    }
+    .await;
+
+    if let Err(error) = result {
+        let _ = tasks.fail(task_id, error.clone()).await;
+        events.emit_task(task_id, "failed", 100, Some(error)).await;
+    }
 }
 
 fn storage_requests_private(record: &StorageRecord) -> bool {
@@ -254,6 +554,7 @@ impl BuiltinPlugin for PublishStrategyPlugin {
             "publishStrategy.create_group" => self.create_group(payload).await,
             "publishStrategy.list_groups" => self.list_groups().await,
             "publishStrategy.delete_group" => self.delete_group(payload).await,
+            "publishStrategy.repair_asset" => self.repair_asset(payload).await,
             _ => Err(PluginFailure::new(
                 InvokeErrorCode::UnknownMethod,
                 format!("unknown publish-strategy method {method}"),

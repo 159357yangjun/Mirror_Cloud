@@ -268,6 +268,7 @@ domain = text('crates/domain/src/lib.rs')
 migration8 = text('crates/persistence-sqlite/migrations/0008_asset_plugin_outputs.sql')
 application = text('crates/application/src/lib.rs')
 cloud_browser_plugin = text('crates/plugins/cloud-browser/src/lib.rs')
+publish_strategy_plugin = text('crates/plugins/publish-strategy/src/lib.rs')
 publish_page = text('apps/desktop/src/pages/PublishPage.tsx')
 desktop = text('apps/desktop/src/lib/desktop.ts')
 gallery = text('apps/desktop/src/pages/GalleryPage.tsx')
@@ -440,7 +441,7 @@ require(url_publish.find('create_batch("workflow_url_publish"') < url_publish.fi
 require('for path in paths {' in cli[:cli.find('std::fs::create_dir_all')] and 'path.is_file()' in cli[:cli.find('std::fs::create_dir_all')], 'Typora validates full local batch before first task/upload')
 require('{uuid}' in commands and '{uuid}' in cli and '{uuid}' in workflow_engine, 'new automatic remote paths include UUID uniqueness')
 require('active_deployment_reference_count' in persistence and 'reference_count > 1' in commands, 'asset deletion protects shared legacy remote paths')
-require('actual_hash == context.content_hash' in commands and 'DeploymentStatus::Degraded' in commands, 'repair source is hash-verified before propagation')
+require('actual_hash == context.content_hash' in publish_strategy_plugin and 'DeploymentStatus::Degraded' in publish_strategy_plugin, 'repair source is hash-verified before propagation')
 require('complete_with_note(task.id' in cli and 'Publisher warning:' in cli, 'Typora persists partial publish/plugin warnings')
 require('warningTasks' in upload and 'TriangleAlert' in upload, 'upload dialog surfaces completed-with-warning state')
 require('API Key 不能写入插件 JSON' in commands and re.search(r'config\s*\.\s*get\(\s*"apiKey"\s*\)', commands) is not None, 'generic plugin JSON cannot persist AI API keys')
@@ -1828,9 +1829,9 @@ require('StatusCode::TOO_MANY_REQUESTS' in gitee_src
 require('opendal::ErrorKind::PermissionDenied' in opendal_src
         and 'Only kinds already proven in this dependency are matched' in opendal_src,
         'opendal matches only ErrorKind variants verified to exist, and says so')
-require('Some(domain::StorageErrorKind::NotFound)' in commands
-        and 'Some(domain::StorageErrorKind::Authentication)' in commands
-        and 'Some(error.kind())' in commands,
+require('Some(StorageErrorKind::NotFound)' in publish_strategy_plugin
+        and 'Some(StorageErrorKind::Authentication)' in publish_strategy_plugin
+        and 'Some(error.kind())' in publish_strategy_plugin,
         'each repair-path failure names its own category')
 require('error_kind: outcome.error_kind' in commands and 'error_kind: outcome.error_kind' in cli,
         'both publish entry points carry the kind into the write record')

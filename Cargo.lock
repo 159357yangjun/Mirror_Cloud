@@ -3681,9 +3681,16 @@ version = "1.4.16"
 dependencies = [
  "async-trait",
  "chrono",
+ "credential-store",
+ "domain",
+ "hex",
  "kernel-api",
  "persistence-sqlite",
+ "provider-registry",
  "serde_json",
+ "sha2 0.10.9",
+ "storage-core",
+ "task-engine",
  "tokio",
  "uuid",
 ]
