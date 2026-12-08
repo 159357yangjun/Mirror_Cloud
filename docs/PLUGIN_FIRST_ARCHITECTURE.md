@@ -1,9 +1,9 @@
 # 镜云插件化重构方案（Kernel + Plugins v1）
 
-- 状态：提案（待授权 DDL 与版本号）  
+- 状态：实施中（P0–P2 完成，P3 数据层完成：DDL 与 2.0.0 已授权并实施；P3 UI 面与 P4 进行中）  
 - 基线：`main@69ec25d`，产品版本 1.4.16，Rust workspace 13 个成员  
 - 范围确认：内核/插件边界已获认可；v1 只做「内置插件可禁用」，第三方动态插件放 v2  
-- 目标版本：2.0.0（**未授权，实施前需点名确认**）
+- 目标版本：2.0.0（**已授权，2026-11-17 点名确认；DDL 与版本号同批授权，实施前已按 `scripts/backup_db.ps1` 备份**）
 
 ## 0. 摘要
 
@@ -444,8 +444,8 @@ CREATE TABLE IF NOT EXISTS plugin_capabilities (
 
 ## 11. 待授权与开放问题
 
-1. **DDL**：新增 `plugin_state`、`plugin_capabilities` 两张表——需点名授权，实施前备份 `publisher.sqlite3`；
-2. **版本号 2.0.0**：需点名授权（`AGENTS.md` 要求）；
+1. **DDL**：新增 `plugin_state`、`plugin_capabilities` 两张表——**已授权并实施**（迁移 0022/0023，`419b93f`；实施前已用 `scripts/backup_db.ps1` 备份并在备份副本上实证前向迁移零数据丢失）；
+2. **版本号 2.0.0**：**已授权并实施**（`976c798`，五处声明 + Cargo.lock 29 成员同步）；
 3. `domain` 瘦身程度：`Workflow`/`StorageGroup` 类型迁到插件 crate 会造成 `domain` 公共类型破坏性变更，是否接受（推荐接受，2.0.0 一并做）；
 4. `task-engine` 是否改名 `job-engine`（推荐保留原名，减少 CI/文档 churn）；
 5. 内置插件是否允许卸载（推荐：允许禁用、不允许卸载，避免用户把首启体验弄坏）。
