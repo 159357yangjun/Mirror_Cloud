@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.0
+
+- 内核 + 内置插件架构落地：业务能力拆成 14 个内置插件（provider、图片处理、工作流、发布策略、云端浏览、索引对账、便携迁移、系统集成、AI 助手、诊断、主题等），随安装包发布并默认启用；内核只保留应用外壳、插件宿主、存储端口与凭据、单目标发布循环、任务队列、SQLite 与基础 UI。插件通过 provider / image_op / workflow_step / hook / settings / page / command / publish_strategy 八类贡献点接入。
+- 新增 `plugin_state`（插件自有小状态，`(plugin_id,key)` 主键）与 `plugin_capabilities`（逐项授权，`(plugin_id,capability,name)` 主键，`granted` 默认 0）两张表，均为新建，不改动 `plugins`、`plugin_execution_logs` 及任何业务表，升级保留原有数据与插件配置。
+- 异步插件契约（ADR 0005）：插件不依赖 Tauri，宿主注入仓储、任务引擎、provider 注册表与凭据库、任务事件出口；云端文件浏览与副本修复的后台任务进度经统一事件通道上报。
+- 产品版本升至 2.0.0。插件 manifest 契约版本独立演进（当前 `2.0.0-dev.1`）。
+
 ## 1.4.16
 
 - 修复 Typora 再次提交已上传的网络图片时提示“文件不存在”的问题。镜云保留已有图片链接，并按输入顺序返回链接和新上传结果。
