@@ -1102,3 +1102,18 @@ P2 最后一块未迁移逻辑落地。插件侧新增 `TaskEventSink` trait（�
 ### P3 UI 面改造评估（未开工，待决策）
 
 「`AppShell` 导航由 registry 生成」的真实成本已测量：`PageKey` 是编译期字符串联合类型（`apps/desktop/src/types.ts:1`），被 5 个文件引用共 8 处——`useAppStore.ts:3,8,15`（store 的 `page`/`setPage`）、`AppShell.tsx:12,18,91`（导航项数组与移动端下拉）、`HelpCenterDialog.tsx:2,27,31`（`onNavigate` 与 `go`）、`UploadDialog.tsx:31,378`（`leaveDialog`）。导航项当前硬编码于 `AppShell.tsx:18-26` 共 7 项。要改为运行期 registry 驱动，需把 `PageKey` 放宽（`string` 或由 registry 派生），会削弱 `setPage`/`onNavigate` 的编译期约束，且前端目前没有获取插件页面清单的 IPC（`check_contracts.py` 口径为 100 条命令、99 条前端 invoke，无 nav 相关接口）。属于跨前后端结构性改造，工作量显著大于本轮其余改动之和，需先确认是否接受类型收紧的代价。
+
+### native 第 10 步：交接现状（2026-12-08）
+
+已确证的事实（O，均来自公开 check-run 数据）：
+
+- 失败步骤固定为第 10 步 `Verify native window restart and SQLite persistence`；第 8 步 Tauri 打包与第 9 步窗口启动每次都通过。
+- 公开 annotation 原文：`NATIVE_TAURI_FAILURE: FIRST native process exited before readiness after N polls (exitCode=101, dbPresent=True, exe=image-hosting-platform-desktop.exe)`。N 在 6~9 之间浮动，即启动后约 3~4.5 秒崩溃。
+- `exitCode=101` 是 Rust panic 的标准退出码；`FIRST` 表示失败在第一次启动，与单实例竞态无关（该假设已证伪）；`dbPresent=True` 信息量有限——`connect_path` 本身就会创建库文件，它只能证明流程过了 `lib.rs` 的 `connect_path`。
+
+已做但**尚未被 CI 证实**的两处改动：
+
+1. `install_panic_log`（`lib.rs`）：release 构建因 `windows_subsystem = "windows"` 无控制台，panic 文本会丢失；该函数遍历 `RUNNER_TEMP`/`TEMP`/`TMP` 写出 `startup-panic.txt`，脚本侧在三处候选路径查找并以 `::error` 输出 `NATIVE_STARTUP_PANIC`。**第一版只写 `TEMP` 而脚本只读 `RUNNER_TEMP`，两者在 Actions 上不同（`RUNNER_TEMP=D:\a\_temp`，子进程 `TEMP` 为用户配置目录），导致文件未被找到、annotation 里没有 panic 段；该错配已修正。**
+2. `load_or_create_local_api_token`（`commands/integrations.rs`）：读取失败被 `if let Ok` 静默吞掉，而 `set_json` 失败经 `?` 中断 setup，最终由 `.run(...).expect(...)` 变成 panic 101。凭据后端是 `keyring` + `windows-native`（Windows 凭据管理器），CI 的 `windows-latest` 以无交互登录的服务会话运行，正是写入最易失败的场景。改为写失败时 `warn` 并降级为会话内令牌。
+
+下一步（接手者按此顺序即可，无需重新试探）：先看最近一次 `main` 推送的 `native` job 的 annotations——若出现 `NATIVE_STARTUP_PANIC`，其中的 `PANIC_LOCATION: file:line:col` 直接给出行号，据此定位真实 panic 点；若仍无该段，说明 panic 发生在 `install_panic_log()` 注册之前（即 `main.rs` 进入 `run()` 之前），需改从 `main.rs` 入手。
