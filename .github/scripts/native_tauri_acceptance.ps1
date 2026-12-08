@@ -144,12 +144,23 @@ try {
   # check-run annotation that any reader of the public API can see, and it names the step that threw.
   $reason = $_.Exception.Message
   # A startup panic in a release build has no console to write to; the app records it here so the
-  # actual cause travels with the failure instead of being inferred from the exit code.
-  $panicFile = Join-Path $logDir 'startup-panic.txt'
-  if (Test-Path -LiteralPath $panicFile) {
+  # actual cause travels with the failure instead of being inferred from the exit code. The app and
+  # this script do not necessarily agree on which temp directory is "$env:TEMP": on GitHub Actions
+  # RUNNER_TEMP is D:\a\_temp while a process inherits TEMP from the user profile, so check both
+  # instead of assuming one.
+  $panicCandidates = @(
+    (Join-Path $logDir 'startup-panic.txt'),
+    (Join-Path (Join-Path $env:TEMP 'mirror-cloud-native-acceptance') 'startup-panic.txt'),
+    (Join-Path (Join-Path $env:LOCALAPPDATA 'Temp\mirror-cloud-native-acceptance') 'startup-panic.txt')
+  ) | Where-Object { $_ } | Select-Object -Unique
+  foreach ($panicFile in $panicCandidates) {
+    if (-not (Test-Path -LiteralPath $panicFile)) { continue }
     $panic = (Get-Content -LiteralPath $panicFile -Raw).Trim()
-    Report "NATIVE_STARTUP_PANIC: $panic"
-    Write-Host "::error title=native startup panic::$panic"
+    Report "NATIVE_STARTUP_PANIC: $panic (from $panicFile)"
+    # Workflow commands need one line: a multi-line payload truncates the annotation.
+    $flat = $panic -replace "`r?`n", ' | '
+    Write-Host "::error title=native startup panic::$flat"
+    break
   }
   $progress = @($procs | ForEach-Object { $_.Id }) -join ','
   Report "NATIVE_TAURI_FAILURE: $reason"

@@ -58,17 +58,24 @@ fn restore_main_window_inner(window: tauri::WebviewWindow) {
 }
 /// Writes a startup panic to a predictable file so a headless CI run can report the real reason.
 ///
-/// The file lives under `%TEMP%\mirror-cloud-native-acceptance`, the same directory the native
-/// acceptance script already collects as evidence. Writing is best-effort: a failure to record must
-/// never change whether the app starts.
+/// The acceptance script already collects `mirror-cloud-native-acceptance`, but the app and the
+/// script do not necessarily agree on which temp root that sits under: on GitHub Actions
+/// `RUNNER_TEMP` is `D:\a\_temp` while a child process inherits `TEMP` from the user profile.
+/// Every candidate root is written so the reader finds the file regardless of which one it checks.
+/// Writing is best-effort: a failure to record must never change whether the app starts.
 fn install_panic_log() {
-    let Some(dir) = std::env::var_os("TEMP")
-        .or_else(|| std::env::var_os("TMP"))
-        .map(std::path::PathBuf::from)
-    else {
+    let mut roots: Vec<std::path::PathBuf> = Vec::new();
+    for key in ["RUNNER_TEMP", "TEMP", "TMP"] {
+        if let Some(value) = std::env::var_os(key) {
+            let path = std::path::PathBuf::from(value).join("mirror-cloud-native-acceptance");
+            if !roots.contains(&path) {
+                roots.push(path);
+            }
+        }
+    }
+    if roots.is_empty() {
         return;
-    };
-    let dir = dir.join("mirror-cloud-native-acceptance");
+    }
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         let mut message = format!("PANIC: {info}\n");
@@ -80,8 +87,10 @@ fn install_panic_log() {
                 location.column()
             ));
         }
-        if std::fs::create_dir_all(&dir).is_ok() {
-            let _ = std::fs::write(dir.join("startup-panic.txt"), &message);
+        for dir in &roots {
+            if std::fs::create_dir_all(dir).is_ok() {
+                let _ = std::fs::write(dir.join("startup-panic.txt"), &message);
+            }
         }
         eprintln!("{message}");
         previous(info);
