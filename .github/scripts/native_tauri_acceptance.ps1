@@ -84,7 +84,15 @@ function Start-Native([string]$name) {
   for ($i=0; $i -lt 80; $i++) {
     Start-Sleep -Milliseconds 500
     $live = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
-    if ($null -eq $live) { throw "$name native process exited before readiness" }
+    if ($null -eq $live) {
+      # Carry the observation that distinguishes the plausible causes: whether the process exited on
+      # its own (code present -> it chose to quit, e.g. a single-instance refusal or a startup error)
+      # or disappeared after creating a database, and whether the DB existed at that moment.
+      $p.Refresh()
+      $exitCode = if ($p.HasExited) { $p.ExitCode } else { 'unknown' }
+      $dbAtExit = Test-Path -LiteralPath $script:dbPath
+      throw "$name native process exited before readiness after $($i + 1) polls (exitCode=$exitCode, dbPresent=$dbAtExit, exe=$($exe[0].Name))"
+    }
     $dbCreated = Test-Path -LiteralPath $script:dbPath
     if ($live.MainWindowHandle -ne [IntPtr]::Zero -and $live.MainWindowTitle -like '*Mirror Cloud*') {
       $window = $true
@@ -130,7 +138,14 @@ try {
   if ($LASTEXITCODE -ne 0) { throw 'SQLite integrity or persistence check failed' }
   Report 'NATIVE_TAURI_GATE windows=2 sqlite=2 persisted=1 failed=0'
 } catch {
-  Report "NATIVE_TAURI_FAILURE: $($_.Exception.Message)"
+  # The failure text used to live only in an uploaded artifact, while the check run carried nothing
+  # but "Process completed with exit code 1." — so diagnosing this gate required repository read
+  # access to download the artifact. Emit the reason as a workflow command instead: it becomes a
+  # check-run annotation that any reader of the public API can see, and it names the step that threw.
+  $reason = $_.Exception.Message
+  $progress = @($procs | ForEach-Object { $_.Id }) -join ','
+  Report "NATIVE_TAURI_FAILURE: $reason"
+  Write-Host "::error title=native acceptance failed::NATIVE_TAURI_FAILURE: $reason (pids=$progress)"
   throw
 } finally {
   foreach ($p in $procs) { Stop-Native $p }
