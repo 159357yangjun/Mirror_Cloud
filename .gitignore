@@ -58,3 +58,7 @@ Desktop.ini
 docs/_archive-*/
 
 __pycache__/
+
+# Database backups taken before DDL/migration work (scripts/backup_db.ps1 output).
+# They contain user image metadata and credential references — must never be committed.
+.ai/backups/
