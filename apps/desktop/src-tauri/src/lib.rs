@@ -313,7 +313,13 @@ pub fn run() {
                 local_api_running,
             );
             // 后台对账循环由插件自持；默认关闭，启用前不产生远端请求（见 cadence 模块）。
-            reconcile.start_background();
+            // `start_background` 内部 `tokio::spawn`，要求当前线程处于 Tokio runtime 上下文；setup
+            // 回调运行在主线程（无 reactor），直接调用会 panic「there is no reactor running」。
+            // 用 `block_on` 进入 Tauri 的 async runtime 再调用：`start_background` 为同步方法，
+            // spawn 注册后立即返回，不阻塞启动。
+            tauri::async_runtime::block_on(async move {
+                reconcile.start_background();
+            });
             if let Some(window) = app.get_webview_window("main") {
                 window.show()?;
             }
