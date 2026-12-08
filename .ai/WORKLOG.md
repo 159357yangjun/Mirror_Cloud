@@ -1082,3 +1082,11 @@ P2 最后一块未迁移逻辑落地。插件侧新增 `TaskEventSink` trait（�
 - 假设二（`5318ed1`）：应用启用 `tauri-plugin-single-instance`（`src-tauri/Cargo.toml:62` 锁 `=2.3.7`，`lib.rs:68`），`Stop-Process -Force` 后实例锁未即时释放，第二实例被判定重复而立即退出。`Stop-Native` 改为等进程消失（≤10 s）再加 1.5 s 稳定期。**结果：step10 耗时变为 9 秒（+2 s 证明等待逻辑确实执行）但仍失败，假设证伪。**
 
 阻塞点：Actions 日志接口与 artifact 下载均返回 403（需仓库管理员权限），`NATIVE_TAURI_FAILURE:` 原文无法直读；annotation 仅有 `Process completed with exit code 1.`。脚本内 `Report` 仅 8 处调用，日志仅 903 B，真因必在其中一行，**需有仓库读权限者下载 `mirror-cloud-main-native-sqlite-evidence` 后读取 `native-results.txt`**。在两处改动均无害（重置使断言语义正确、等待消除竞态）的前提下停止继续盲改，避免无证据的第三次修改。
+
+### 把 native 失败原因变成可读证据（2026-12-08）
+
+前两次修改失败的根本障碍是**失败原因不可观测**：脚本只在 `catch` 里把 `NATIVE_TAURI_FAILURE` 写进上传的 artifact，而 check run 上仅有 `Process completed with exit code 1.`，读真因需仓库读权限下载 artifact。改为用 GitHub workflow command `::error` 输出失败原因，使其成为公开可读的 check-run annotation；同时 `Start-Native` 的「进程就绪前退出」抛错补充轮次、进程退出码、退出时 DB 是否存在与 exe 名，用于区分「单实例拒绝退出」与「启动期崩溃」。判定逻辑未改，只增加可观测性；`PARSE_OK`，退出码提取经 `cmd /c exit 42` 实测得 `exitCode=42`。
+
+### P3 UI 面改造评估（未开工，待决策）
+
+「`AppShell` 导航由 registry 生成」的真实成本已测量：`PageKey` 是编译期字符串联合类型（`apps/desktop/src/types.ts:1`），被 5 个文件引用共 8 处——`useAppStore.ts:3,8,15`（store 的 `page`/`setPage`）、`AppShell.tsx:12,18,91`（导航项数组与移动端下拉）、`HelpCenterDialog.tsx:2,27,31`（`onNavigate` 与 `go`）、`UploadDialog.tsx:31,378`（`leaveDialog`）。导航项当前硬编码于 `AppShell.tsx:18-26` 共 7 项。要改为运行期 registry 驱动，需把 `PageKey` 放宽（`string` 或由 registry 派生），会削弱 `setPage`/`onNavigate` 的编译期约束，且前端目前没有获取插件页面清单的 IPC（`check_contracts.py` 口径为 100 条命令、99 条前端 invoke，无 nav 相关接口）。属于跨前后端结构性改造，工作量显著大于本轮其余改动之和，需先确认是否接受类型收紧的代价。
