@@ -56,8 +56,45 @@ fn restore_main_window_inner(window: tauri::WebviewWindow) {
     let _ = window.show();
     let _ = window.set_focus();
 }
+/// Writes a startup panic to a predictable file so a headless CI run can report the real reason.
+///
+/// The file lives under `%TEMP%\mirror-cloud-native-acceptance`, the same directory the native
+/// acceptance script already collects as evidence. Writing is best-effort: a failure to record must
+/// never change whether the app starts.
+fn install_panic_log() {
+    let Some(dir) = std::env::var_os("TEMP")
+        .or_else(|| std::env::var_os("TMP"))
+        .map(std::path::PathBuf::from)
+    else {
+        return;
+    };
+    let dir = dir.join("mirror-cloud-native-acceptance");
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let mut message = format!("PANIC: {info}\n");
+        if let Some(location) = info.location() {
+            message.push_str(&format!(
+                "PANIC_LOCATION: {}:{}:{}\n",
+                location.file(),
+                location.line(),
+                location.column()
+            ));
+        }
+        if std::fs::create_dir_all(&dir).is_ok() {
+            let _ = std::fs::write(dir.join("startup-panic.txt"), &message);
+        }
+        eprintln!("{message}");
+        previous(info);
+    }));
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Release builds use `windows_subsystem = "windows"`, so stderr has no console and a startup
+    // panic leaves nothing behind: the native CI gate could only see exit code 101 and had to guess
+    // at the cause. Record any panic to a file next to the log directory the acceptance script
+    // reads, and keep the default hook so debug runs still print to stderr.
+    install_panic_log();
     let mut builder = tauri::Builder::default();
     // A second launch must wake the window that is already running, not start a rival process.
     // Without this the app has no single-instance guard at all: Windows spawns instance #2, it

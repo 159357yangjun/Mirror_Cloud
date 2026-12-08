@@ -143,6 +143,14 @@ try {
   # access to download the artifact. Emit the reason as a workflow command instead: it becomes a
   # check-run annotation that any reader of the public API can see, and it names the step that threw.
   $reason = $_.Exception.Message
+  # A startup panic in a release build has no console to write to; the app records it here so the
+  # actual cause travels with the failure instead of being inferred from the exit code.
+  $panicFile = Join-Path $logDir 'startup-panic.txt'
+  if (Test-Path -LiteralPath $panicFile) {
+    $panic = (Get-Content -LiteralPath $panicFile -Raw).Trim()
+    Report "NATIVE_STARTUP_PANIC: $panic"
+    Write-Host "::error title=native startup panic::$panic"
+  }
   $progress = @($procs | ForEach-Object { $_.Id }) -join ','
   Report "NATIVE_TAURI_FAILURE: $reason"
   Write-Host "::error title=native acceptance failed::NATIVE_TAURI_FAILURE: $reason (pids=$progress)"
