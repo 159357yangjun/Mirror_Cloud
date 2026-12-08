@@ -1131,3 +1131,7 @@ P2 最后一块未迁移逻辑落地。插件侧新增 `TaskEventSink` trait（�
 **闭环确认（O）**：`b507744` 的 native 作业 13 个步骤全部 `success`——第 10 步 `Verify native window restart and SQLite persistence` 首次跑完（16 秒），第 12/13 步（NSIS/MSI 安装卸载、lockfile 校验）此前因第 10 步失败而被 `skipped`，本次首次执行并通过。当前 HEAD `79add91` 的 `desktop-check` 与 `strict-manifest-and-source-alignment` 均 `success`（`79add91` 仅改 `.ai/`，不在 native 的 `paths` 过滤内，故不重复触发 native）。至此 `native` 自 `8cfa1ee` 起既有的红灯已修复，「下阶段前 CI 全绿」达成。
 
 方法论教训（供后续）：native 连续两轮盲改失败的根因是**失败原因不可观测**——release 构建 `windows_subsystem = "windows"` 吞掉 panic 文本，脚本又只把 `NATIVE_TAURI_FAILURE` 写进需鉴权的 artifact。真正的解法是先把原因变可见（`::error` workflow command → 公开 annotation），再据此定位，而不是继续基于代码路径推断试改。
+
+### 1.4.16 → 2.0.0 前向迁移在真实备份上验证（2026-12-08）
+
+用已提交的备份 `.ai/backups/publisher-20261205-163757.sqlite3` 的副本离线重放升级路径（O）：库内 `_sqlx_migrations` 已应用版本 1–21，与 1.4.16 真实库一致；按序补放 `0022_plugin_state.sql`、`0023_plugin_capabilities.sql` 后表数 18→20，**逐表行数零变化（总行数 762→762，含 `plugins` 4 行插件配置与九张业务表数据）**，`integrity_check=ok`。即架构文档 P4 验收项「升级保留九张业务表与插件配置」的数据层部分已实证；真实应用下次启动由 `sqlx::migrate!` 自动补放这两支，属前向迁移，无需回滚。临时副本已删除。
