@@ -76,7 +76,7 @@
 ## 插件化重构 P2（进行中，2026-11-18）
 
 - 已完成并推送：`diagnostics`、`ai-assistant`、`workflow` 三个真实插件（`crates/plugins/*`），命令层薄包装委托 `kernel.invoke`，逻辑单份；`9735f50`（async 契约 + diagnostics）、`369c3bc`（ai-assistant + 静态门修复）、`74793b5`（契约脚本加插件 crate 扫描）、`cba817a`（workflow）。
-- 已提交并推送：`publish-strategy`（群组 CRUD 3 条迁入 `crates/plugins/publish-strategy`；`repair_asset` 暂留内核待 P3）`7a1d0a2`；`reconcile` 4 条迁入 `crates/plugins/reconcile` + 共享 `crates/remote-index` `551be54`；`provider 工厂` 抽取（`crates/provider-registry` + provider-github/gitee/opendal-extra）`5c14940`。
+- 已提交并推送：`publish-strategy`（群组 CRUD 3 条迁入 `crates/plugins/publish-strategy`）`7a1d0a2`；`reconcile` 4 条迁入 `crates/plugins/reconcile` + 共享 `crates/remote-index` `551be54`；`provider 工厂` 抽取（`crates/provider-registry` + provider-github/gitee/opendal-extra）`5c14940`。（`repair_asset` 曾记为「暂留内核待 P3」，实际已于 `cca1605` 迁入插件，见下方 P2 收尾。）
 - 已提交并推送：`cloud-browser` 13 条迁入 `crates/plugins/cloud-browser`（宿主依赖经注入 trait），`f3621d3`；本机 `cargo check --workspace --tests` 与插件测试通过，静态门全绿，`git ls-remote origin main` = `f3621d37e231f5fa8d4a74d798d50f739e4027b8`。
 - 待提交：`portable-migration` 21 条迁入 `crates/plugins/portable-migration`（零宿主依赖，三条命令文件薄包装）；本机 `cargo check --workspace --tests` exit 0、插件测试 14 项通过、静态门全绿、`check_user_flow.py` 642/642。
 - 待办：P2 剩余组（`integrations-os` 9、`image-transform` 1）按映射表迁移；P3 provider 插件（github/gitee/opendal-extra）、DDL（plugin_state/plugin_capabilities）、版本 2.0.0；P4 前端 `invokePlugin` 收敛与内核命令收敛到 ≤30。
@@ -85,3 +85,12 @@
 - 解锁：`reconcile`/`cloud-browser`/`repair_asset` 的迁移此前被 provider 构造阻塞，本轮后具备启动条件；下一步按映射表迁移 `reconcile`（4）与 `cloud-browser`（14）。
 - P2 进展（2026-11-23，integrations-os）：9 条集成命令迁入 `crates/plugins/integrations-os`，内核 `commands/integrations.rs` 改薄包装，经注入式 `IntegrationsHost` trait（9 方法）访问 `AppHandle`/`AppState`，`lib.rs` 在 `app.manage` 之后注册 override。本机 `cargo check --workspace --tests` exit 0、`cargo test -p plugin-integrations-os` 6 项通过、静态门全绿、`check_user_flow.py` 642/642（提交前自指纹行对 HEAD blob 待提交后转绿）。待提交推送。
 - P2 进展（2026-11-23，image-transform）：原 `crates/image-processing` 整体迁入内置插件 `crates/plugins/image-transform`（贡献点 `ImageOp`/`image.resize`，无 IPC 命令）；`crates/workflow-engine` 与 `apps/desktop/src-tauri` 改为直接依赖 `plugin-image-transform`，原 crate 删除。本机 `cargo check --workspace --tests` exit 0、`cargo test -p plugin-image-transform` 5 项通过、静态门全绿、`check_user_flow.py` 642/642。待提交推送。
+
+## 插件化 P2 完成与 P3 现状（2026-12-08）
+
+- **P2 收尾**：`repair_asset` 迁入 `plugin-publish-strategy`（`cca1605`，宿主注入 `TaskEventSink`/`ProviderRegistry`/`CredentialStore`，内核改薄包装并删旧实现）。P2 全部 14 插件迁移完毕。
+- **P3 已完成部分**：DDL `plugin_state`/`plugin_capabilities`（`419b93f`，迁移 0022/0023 含 down，真实备份上前向迁移实证零数据丢失，见 WORKLOG）；产品版本 2.0.0（`976c798`，5 处声明 + Cargo.lock 29/29）。
+- **既有红灯修复**：`native` 作业自 `8cfa1ee` 前即失败，根因 `reconcile.start_background` 的 `tokio::spawn` 在无 reactor 的 setup 主线程调用（`reconcile/src/lib.rs:113`）；`b507744` 用 `tauri::async_runtime::block_on` 修复，CI 13 步全绿、`desktop-check`/`strict-manifest` 通过。「下阶段前 CI 全绿」达成。
+- **P3 未完成**：剩余页面（Storages/Gallery/Tasks/Workflows）改插件 UI、`AppShell` 导航由 registry 生成（成本评估见 WORKLOG：`PageKey` 5 文件 8 处、需放宽类型、无 nav IPC）、设置页拆分、视觉基线回归。
+- **P4 未开始**：内核命令收敛 ≤30、删兼容分支与旧 `provider_factory`、文档 v2、性能复测、安装包 smoke 与 1.4.16→2.0.0 升级路径实测。
+- 未跟踪残留：`.ai/backups/`（授权备份）；`D:\tmp\backup-verify`（630 KB 验证产物，删除需用户确认）。
