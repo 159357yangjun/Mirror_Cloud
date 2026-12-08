@@ -1126,4 +1126,8 @@ P2 最后一块未迁移逻辑落地。插件侧新增 `TaskEventSink` trait（�
 
 修复（`b507744`）：`tauri::async_runtime::block_on(async move { reconcile.start_background(); })` 进入 Tauri 的 Tokio 上下文再调用，保留 `reconcile.start_background();` 字面量以匹配 `check_user_flow.py:684` 的断言（未放宽门）。
 
-本地最小复现证明修复正确（O）：裸线程调用 `tokio::spawn` → `spawn_on_bare_thread_panicked=true` 且打印出与 CI 完全相同的 panic 文本；放入 `block_on(async { ... })` → `spawn_inside_block_on_panicked=false`。`cargo check` exit 0、`cargo fmt --check` exit 0、`check_user_flow` 642/642、其余门全绿。待 `b507744` 的 native 通过即完成闭环。
+本地最小复现证明修复正确（O）：裸线程调用 `tokio::spawn` → `spawn_on_bare_thread_panicked=true` 且打印出与 CI 完全相同的 panic 文本；放入 `block_on(async { ... })` → `spawn_inside_block_on_panicked=false`。`cargo check` exit 0、`cargo fmt --check` exit 0、`check_user_flow` 642/642、其余门全绿。
+
+**闭环确认（O）**：`b507744` 的 native 作业 13 个步骤全部 `success`——第 10 步 `Verify native window restart and SQLite persistence` 首次跑完（16 秒），第 12/13 步（NSIS/MSI 安装卸载、lockfile 校验）此前因第 10 步失败而被 `skipped`，本次首次执行并通过。当前 HEAD `79add91` 的 `desktop-check` 与 `strict-manifest-and-source-alignment` 均 `success`（`79add91` 仅改 `.ai/`，不在 native 的 `paths` 过滤内，故不重复触发 native）。至此 `native` 自 `8cfa1ee` 起既有的红灯已修复，「下阶段前 CI 全绿」达成。
+
+方法论教训（供后续）：native 连续两轮盲改失败的根因是**失败原因不可观测**——release 构建 `windows_subsystem = "windows"` 吞掉 panic 文本，脚本又只把 `NATIVE_TAURI_FAILURE` 写进需鉴权的 artifact。真正的解法是先把原因变可见（`::error` workflow command → 公开 annotation），再据此定位，而不是继续基于代码路径推断试改。
