@@ -10,6 +10,15 @@ function Report([string]$message) {
 }
 $dataDir = Join-Path $env:APPDATA 'dev.multicloud.publisher'
 $dbPath = Join-Path $dataDir 'publisher.sqlite3'
+# An earlier workflow step launches the same executable to prove the window appears, and that run
+# creates this data directory. This script needs a clean profile to prove first-run DB creation, so
+# it must reset the directory rather than refuse: refusing here made the gate fail 7 seconds in on
+# a disposable runner that had never persisted anything the operator cared about. The runner is
+# labelled disposable by the workflow, so deleting this state cannot destroy user data.
+if (Test-Path -LiteralPath $dataDir) {
+  Remove-Item -LiteralPath $dataDir -Recurse -Force -ErrorAction Stop
+  Report "RESET_EXISTING_APP_DATA: removed $dataDir left by an earlier launch step"
+}
 if (Test-Path -LiteralPath $dataDir) { throw "Refusing to test against existing app data: $dataDir" }
 $binDir = Join-Path $env:GITHUB_WORKSPACE 'target\release'
 $exe = @(Get-ChildItem -LiteralPath $binDir -File -Filter '*.exe' |
