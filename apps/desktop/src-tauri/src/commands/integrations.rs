@@ -126,9 +126,18 @@ pub fn load_or_create_local_api_token(credentials: &CredentialStore) -> Result<S
         }
     }
     let token = format!("pub_{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
-    credentials
-        .set_json(LOCAL_API_CREDENTIAL_KEY, &token)
-        .map_err(|error| format!("Cannot store local API token: {error}"))?;
+    // The local API token is a convenience credential, not a prerequisite for the app to run: it
+    // only authenticates the loopback bridge. Persisting it can fail where the OS credential store
+    // is unavailable — a Windows service session with no interactive login is the normal case on a
+    // disposable CI runner, and the same machine may simply refuse the write. Failing the whole
+    // startup for that would turn a missing convenience into a launch crash, so a write failure
+    // falls back to a session-scoped token and records the reason instead of propagating it.
+    if let Err(error) = credentials.set_json(LOCAL_API_CREDENTIAL_KEY, &token) {
+        tracing::warn!(
+            %error,
+            "local API token could not be persisted; using a session-scoped token instead"
+        );
+    }
     Ok(token)
 }
 
