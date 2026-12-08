@@ -1087,6 +1087,18 @@ P2 最后一块未迁移逻辑落地。插件侧新增 `TaskEventSink` trait（�
 
 前两次修改失败的根本障碍是**失败原因不可观测**：脚本只在 `catch` 里把 `NATIVE_TAURI_FAILURE` 写进上传的 artifact，而 check run 上仅有 `Process completed with exit code 1.`，读真因需仓库读权限下载 artifact。改为用 GitHub workflow command `::error` 输出失败原因，使其成为公开可读的 check-run annotation；同时 `Start-Native` 的「进程就绪前退出」抛错补充轮次、进程退出码、退出时 DB 是否存在与 exe 名，用于区分「单实例拒绝退出」与「启动期崩溃」。判定逻辑未改，只增加可观测性；`PARSE_OK`，退出码提取经 `cmd /c exit 42` 实测得 `exitCode=42`。
 
+### 用 annotation 拿到真实失败原因（2026-12-08）
+
+可观测性改动生效后，`20dc860` 的 `native` 检查从 1 条 annotation 变为 2 条，新增一条公开可读的失败原因：
+
+`NATIVE_TAURI_FAILURE: FIRST native process exited before readiness after 6 polls (exitCode=101, dbPresent=True, exe=image-hosting-platform-desktop.exe) (pids=5908)`
+
+据此修正此前两个假设的偏差：失败发生在**第一次**启动（`FIRST`）而非第二实例，故单实例竞态不是主因；`exitCode=101` 是 Rust panic 的退出码；`dbPresent=True` 说明数据库已建，失败在更靠后的 setup 阶段；6 polls≈3 秒。
+
+失败文本仍缺失的原因：release 构建下 `main.rs` 首行 `#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]` 使进程无控制台，panic 信息无处输出，只能看到退出码。`lib.rs` 的 `install_panic_log()` 因此在 `run()` 起始注册 panic hook，把 `PANIC` 与 `PANIC_LOCATION` 写入 `%TEMP%\mirror-cloud-native-acceptance\startup-panic.txt`（验收脚本本就收集该目录），并保留原 hook 以便 debug 仍输出 stderr，写盘失败不影响启动；脚本 catch 中若存在该文件则以 `::error` 输出 `NATIVE_STARTUP_PANIC`。本机 `cargo check -p image-hosting-platform-desktop` exit 0。
+
+待验证的可疑点（未据此改动）：`lib.rs` 中 `commands::integrations::load_or_create_local_api_token(&credentials)` 经 Windows 凭据库读写，在一次性 runner 上且数据目录刚被清空时最易失败，失败会经 `?` 中断 setup 并最终以 `.run(...).expect(...)` panic（101）。待下一次 CI 的 panic 原文与位置确认。
+
 ### P3 UI 面改造评估（未开工，待决策）
 
 「`AppShell` 导航由 registry 生成」的真实成本已测量：`PageKey` 是编译期字符串联合类型（`apps/desktop/src/types.ts:1`），被 5 个文件引用共 8 处——`useAppStore.ts:3,8,15`（store 的 `page`/`setPage`）、`AppShell.tsx:12,18,91`（导航项数组与移动端下拉）、`HelpCenterDialog.tsx:2,27,31`（`onNavigate` 与 `go`）、`UploadDialog.tsx:31,378`（`leaveDialog`）。导航项当前硬编码于 `AppShell.tsx:18-26` 共 7 项。要改为运行期 registry 驱动，需把 `PageKey` 放宽（`string` 或由 registry 派生），会削弱 `setPage`/`onNavigate` 的编译期约束，且前端目前没有获取插件页面清单的 IPC（`check_contracts.py` 口径为 100 条命令、99 条前端 invoke，无 nav 相关接口）。属于跨前后端结构性改造，工作量显著大于本轮其余改动之和，需先确认是否接受类型收紧的代价。
