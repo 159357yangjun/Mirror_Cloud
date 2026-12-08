@@ -1072,4 +1072,13 @@ P2 最后一块未迁移逻辑落地。插件侧新增 `TaskEventSink` trait（�
 
 同期修复 `scripts/backup_db.ps1` 既有缺陷：存在 `sqlite3` 时走 `.backup`（逻辑级一致性重写、会改页布局），却用字节哈希断言源副本相等，必然失败；改为按备份方式分流校验——`.backup` 用 `.dump` 逻辑哈希比对加副本 `integrity_check`，文件复制保留原字节哈希，边车记录所用指纹。
 
-已知但独立于本轮改动：远端 `native` 作业在第 10 步 `Verify native window restart and SQLite persistence`（`.github/scripts/native_tauri_acceptance.ps1`）失败；该失败在本次迁移之前的提交 `8cfa1ee` 上已同样为 failure，非本轮引入，待单独跟进。
+已知但独立于本轮改动：远端 `native` 作业在第 10 步 `Verify native window restart and SQLite persistence`（`.github/scripts/native_tauri_acceptance.ps1`）失败；该失败在本次迁移之前的提交 `8cfa1ee` 上已同样为 failure，非本轮引入。
+
+### 尝试修复 native 第 10 步：两次假设均被证伪（2026-12-08）
+
+证据链（O）：`cca1605` 与 `6655d39` 的 `native` 分步时间均为 step8（Tauri 打包）✅、step9（窗口启动）✅ 1 秒、step10 ❌ 7 秒、step11 artifact 上传 ✅；`5318ed1` 中 step10 变为 9 秒仍 ❌。
+
+- 假设一（`6655d39`）：第 9 步启动同一 exe 已创建 `%APPDATA%\dev.multicloud.publisher`，脚本第 13 行遇目录存在即 `throw`，致断言从未执行。改为先删目录再断言，保留兜底 throw。**结果：step10 仍 7 秒失败，假设证伪。**
+- 假设二（`5318ed1`）：应用启用 `tauri-plugin-single-instance`（`src-tauri/Cargo.toml:62` 锁 `=2.3.7`，`lib.rs:68`），`Stop-Process -Force` 后实例锁未即时释放，第二实例被判定重复而立即退出。`Stop-Native` 改为等进程消失（≤10 s）再加 1.5 s 稳定期。**结果：step10 耗时变为 9 秒（+2 s 证明等待逻辑确实执行）但仍失败，假设证伪。**
+
+阻塞点：Actions 日志接口与 artifact 下载均返回 403（需仓库管理员权限），`NATIVE_TAURI_FAILURE:` 原文无法直读；annotation 仅有 `Process completed with exit code 1.`。脚本内 `Report` 仅 8 处调用，日志仅 903 B，真因必在其中一行，**需有仓库读权限者下载 `mirror-cloud-main-native-sqlite-evidence` 后读取 `native-results.txt`**。在两处改动均无害（重置使断言语义正确、等待消除竞态）的前提下停止继续盲改，避免无证据的第三次修改。
