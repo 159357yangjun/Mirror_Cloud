@@ -1114,6 +1114,16 @@ P2 最后一块未迁移逻辑落地。插件侧新增 `TaskEventSink` trait（�
 已做但**尚未被 CI 证实**的两处改动：
 
 1. `install_panic_log`（`lib.rs`）：release 构建因 `windows_subsystem = "windows"` 无控制台，panic 文本会丢失；该函数遍历 `RUNNER_TEMP`/`TEMP`/`TMP` 写出 `startup-panic.txt`，脚本侧在三处候选路径查找并以 `::error` 输出 `NATIVE_STARTUP_PANIC`。**第一版只写 `TEMP` 而脚本只读 `RUNNER_TEMP`，两者在 Actions 上不同（`RUNNER_TEMP=D:\a\_temp`，子进程 `TEMP` 为用户配置目录），导致文件未被找到、annotation 里没有 panic 段；该错配已修正。**
-2. `load_or_create_local_api_token`（`commands/integrations.rs`）：读取失败被 `if let Ok` 静默吞掉，而 `set_json` 失败经 `?` 中断 setup，最终由 `.run(...).expect(...)` 变成 panic 101。凭据后端是 `keyring` + `windows-native`（Windows 凭据管理器），CI 的 `windows-latest` 以无交互登录的服务会话运行，正是写入最易失败的场景。改为写失败时 `warn` 并降级为会话内令牌。
+2. `load_or_create_local_api_token`（`commands/integrations.rs`）：曾推测凭据库写入失败是根因——**该推测错误**。改动本身（写失败时 `warn` 并降级为会话内令牌而非中断 setup）仍是合理的健壮性改进，予以保留，但它不是 native 第 10 步的解。
 
-下一步（接手者按此顺序即可，无需重新试探）：先看最近一次 `main` 推送的 `native` job 的 annotations——若出现 `NATIVE_STARTUP_PANIC`，其中的 `PANIC_LOCATION: file:line:col` 直接给出行号，据此定位真实 panic 点；若仍无该段，说明 panic 发生在 `install_panic_log()` 注册之前（即 `main.rs` 进入 `run()` 之前），需改从 `main.rs` 入手。
+### native 第 10 步根因确证与修复（2026-12-08）
+
+多根 panic 路径修正（`2273145`）生效后，`native` annotation 给出确凿位置（O，逐字）：
+
+`PANIC: panicked at crates\plugins\reconcile\src\lib.rs:113:9: there is no reactor running, must be called from the context of a Tokio 1.x runtime`
+
+`:113` 即 `reconcile/src/lib.rs` 的 `start_background` 中 `tokio::spawn(async move { self.run_loop().await })`。它在 `apps/desktop/src-tauri/src/lib.rs:316` 的 setup 回调里被直接调用——setup 运行在主线程、无 Tokio reactor，`tokio::spawn` 立即 panic，`run()` 返回 Err 后由 `.expect` 转成 exitCode=101，进程约 3~4.5 秒退出，与 FIRST/dbPresent=True/9 polls 全部吻合。该缺陷由 reconcile 插件迁移（`551be54`）时引入，与本轮 repair_asset 无关，再次印证 `8cfa1ee` 起即为红的判断。
+
+修复（`b507744`）：`tauri::async_runtime::block_on(async move { reconcile.start_background(); })` 进入 Tauri 的 Tokio 上下文再调用，保留 `reconcile.start_background();` 字面量以匹配 `check_user_flow.py:684` 的断言（未放宽门）。
+
+本地最小复现证明修复正确（O）：裸线程调用 `tokio::spawn` → `spawn_on_bare_thread_panicked=true` 且打印出与 CI 完全相同的 panic 文本；放入 `block_on(async { ... })` → `spawn_inside_block_on_panicked=false`。`cargo check` exit 0、`cargo fmt --check` exit 0、`check_user_flow` 642/642、其余门全绿。待 `b507744` 的 native 通过即完成闭环。
