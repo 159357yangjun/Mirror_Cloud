@@ -64,6 +64,17 @@ function Stop-Native($p) {
     Stop-Process -Id $live.Id -Force -ErrorAction SilentlyContinue
     Wait-Process -Id $live.Id -Timeout 10 -ErrorAction SilentlyContinue
   }
+  # The app installs `tauri_plugin_single_instance`, which makes a second launch exit immediately
+  # while the first instance still owns the instance lock. Force-killing the process does not free
+  # that lock instantly, so a relaunch issued right after a kill is refused and dies before it can
+  # create a window - which reads as "process exited before readiness". Wait for the process object
+  # to actually disappear, then give the OS a moment to release the name, before starting the next
+  # instance.
+  for ($i = 0; $i -lt 40; $i++) {
+    if ($null -eq (Get-Process -Id $p.Id -ErrorAction SilentlyContinue)) { break }
+    Start-Sleep -Milliseconds 250
+  }
+  Start-Sleep -Milliseconds 1500
 }
 function Start-Native([string]$name) {
   $p = Start-Process -FilePath $exe[0].FullName -PassThru
