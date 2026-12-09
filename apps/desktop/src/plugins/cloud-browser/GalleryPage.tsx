@@ -1,5 +1,5 @@
-import { assetQueryKeys } from '../features/assets/queryKeys'
-import { taskQueryKeys } from '../features/tasks/queryKeys'
+import { assetQueryKeys } from '../../features/assets/queryKeys'
+import { taskQueryKeys } from '../../features/tasks/queryKeys'
 import {
   ChevronLeft,
   Copy,
@@ -17,18 +17,18 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import { notifySuccess } from '../store/useToastStore'
-import { confirmAction } from '../store/useConfirmStore'
+import { notifySuccess } from '../../store/useToastStore'
+import { confirmAction } from '../../store/useConfirmStore'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
-import { PageHeader } from '../components/PageHeader'
-import { PageLayout } from '../components/PageLayout'
-import { isTauriRuntime } from '../platform/desktop/runtime'
-import { GalleryMediaCard } from '../components/GalleryMediaCard'
-import { canPreviewCloudImage, isPrivateS3Storage, useCloudImagePreview } from '../lib/useCloudImagePreview'
-import { isImage, parentPath } from '../features/cloud-browser/entryUtils'
-import { browseStorage, chooseDownloadPath, copyText, createStorageDirectory, createTemporaryShareLink, deleteStorageEntry, downloadStorageEntry, listStorages, moveStorageEntry, openExternalUrlOrReport, queueBatchDeleteStorageEntries, queueBatchMoveStorageEntries, queueBatchRenameStorageEntries } from '../lib/desktop'
-import type { StorageEntryView } from '../types'
+import { PageHeader } from '../../components/PageHeader'
+import { PageLayout } from '../../components/PageLayout'
+import { isTauriRuntime } from '../../platform/desktop/runtime'
+import { GalleryMediaCard } from '../../components/GalleryMediaCard'
+import { canPreviewCloudImage, isPrivateS3Storage, useCloudImagePreview } from '../../lib/useCloudImagePreview'
+import { isImage, parentPath } from '../../features/cloud-browser/entryUtils'
+import { browseStorage, chooseDownloadPath, copyText, createStorageDirectory, createTemporaryShareLink, deleteStorageEntry, downloadStorageEntry, listStorages, moveStorageEntry, openExternalUrlOrReport, queueBatchDeleteStorageEntries, queueBatchMoveStorageEntries, queueBatchRenameStorageEntries } from '../../lib/desktop'
+import type { StorageEntryView } from '../../types'
 
 function joinRemotePath(parent: string, name: string) {
   const cleanParent = parent.split('/').filter(Boolean).join('/')

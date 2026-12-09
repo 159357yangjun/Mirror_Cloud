@@ -8,7 +8,7 @@ const require = createRequire(new URL('../apps/desktop/package.json', import.met
 const ts = require('typescript')
 const sharedPath = 'apps/desktop/src/features/cloud-browser/entryUtils.ts'
 const consumers = [
-  { path: 'apps/desktop/src/pages/GalleryPage.tsx', component: 'GalleryPage', sizeAtMiB: '1.0 MB' },
+  { path: 'apps/desktop/src/plugins/cloud-browser/GalleryPage.tsx', component: 'GalleryPage', sizeAtMiB: '1.0 MB' },
   { path: 'apps/desktop/src/components/StorageBrowserDialog.tsx', component: 'StorageBrowserDialog', sizeAtMiB: '1024 KB' },
 ]
 
@@ -132,21 +132,41 @@ function renderConsumer(consumer) {
     },
     '../components/PageHeader': { PageHeader: 'PageHeader' },
     '../components/PageLayout': { PageLayout: 'PageLayout' },
+    '../../components/PageHeader': { PageHeader: 'PageHeader' },
+    '../../components/PageLayout': { PageLayout: 'PageLayout' },
     '../platform/desktop/runtime': { isTauriRuntime: () => true },
+    '../../platform/desktop/runtime': { isTauriRuntime: () => true },
     '../components/GalleryMediaCard': { GalleryMediaCard: 'GalleryMediaCard' },
+    '../../components/GalleryMediaCard': { GalleryMediaCard: 'GalleryMediaCard' },
     '../lib/desktop': {},
+    '../../lib/desktop': {},
     '../features/tasks/queryKeys': evaluate(sourceFile('apps/desktop/src/features/tasks/queryKeys.ts').text, 'apps/desktop/src/features/tasks/queryKeys.ts'),
+    '../../features/tasks/queryKeys': evaluate(sourceFile('apps/desktop/src/features/tasks/queryKeys.ts').text, 'apps/desktop/src/features/tasks/queryKeys.ts'),
     '../features/assets/queryKeys': existsSync(new URL('../apps/desktop/src/features/assets/queryKeys.ts', import.meta.url))
       ? evaluate(sourceFile('apps/desktop/src/features/assets/queryKeys.ts').text, 'apps/desktop/src/features/assets/queryKeys.ts')
       : {},
+    '../../features/assets/queryKeys': existsSync(new URL('../apps/desktop/src/features/assets/queryKeys.ts', import.meta.url))
+      ? evaluate(sourceFile('apps/desktop/src/features/assets/queryKeys.ts').text, 'apps/desktop/src/features/assets/queryKeys.ts')
+      : {},
     '../store/useToastStore': {},
+    '../../store/useToastStore': {},
     '../store/useConfirmStore': {},
+    '../../store/useConfirmStore': {},
     '../lib/useCloudImagePreview': {
       isPrivateS3Storage: () => false,
       canPreviewCloudImage: () => true,
       useCloudImagePreview: () => ({ preview: null, closePreview() {} }),
     },
+    '../../lib/useCloudImagePreview': {
+      isPrivateS3Storage: () => false,
+      canPreviewCloudImage: () => true,
+      useCloudImagePreview: () => ({ preview: null, closePreview() {} }),
+    },
     '../features/cloud-browser/entryUtils': {
+      parentPath(path) { calls.paths.push(path); return helpers.parentPath(path) },
+      isImage(value) { calls.images.push(value); return helpers.isImage(value) },
+    },
+    '../../features/cloud-browser/entryUtils': {
       parentPath(path) { calls.paths.push(path); return helpers.parentPath(path) },
       isImage(value) { calls.images.push(value); return helpers.isImage(value) },
     },

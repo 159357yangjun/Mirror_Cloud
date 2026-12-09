@@ -15,9 +15,9 @@ const expected = {
   'components/StorageBrowserDialog.tsx': ['invalidate:root', 'invalidate:publishRecent'],
   'components/UploadDialog.tsx': ['invalidate:root'],
   'pages/AssetsPage.tsx': ['query:list', 'invalidate:root', 'invalidate:root'],
-  'pages/GalleryPage.tsx': ['invalidate:root', 'invalidate:publishRecent', 'invalidate:root', 'invalidate:publishRecent'],
-  'pages/PublishPage.tsx': ['query:publishRecent'],
-  'pages/TasksPage.tsx': ['invalidate:root'],
+  'plugins/cloud-browser/GalleryPage.tsx': ['invalidate:root', 'invalidate:publishRecent', 'invalidate:root', 'invalidate:publishRecent'],
+  'plugins/publish-strategy/PublishPage.tsx': ['query:publishRecent'],
+  'plugins/task-console/TasksPage.tsx': ['invalidate:root'],
 }
 let assetQueryKeys
 if (existsSync(keysPath)) {
@@ -139,7 +139,7 @@ for (const site of sites.filter((item) => item.kind === 'invalidate')) {
 await check('Gallery and StorageBrowser retain their three explicit refresh groups', () => {
   const actual = {}
   for (const pair of pairs.values()) actual[pair.rel] = (actual[pair.rel] ?? 0) + 1
-  assert.deepEqual(actual, { 'components/StorageBrowserDialog.tsx': 1, 'pages/GalleryPage.tsx': 2 })
+  assert.deepEqual(actual, { 'components/StorageBrowserDialog.tsx': 1, 'plugins/cloud-browser/GalleryPage.tsx': 2 })
 })
 for (const pair of pairs.values()) {
   await check(`${pair.rel} refresh group ${pair.call.pos} executes refetch then both original invalidations`, async () => {

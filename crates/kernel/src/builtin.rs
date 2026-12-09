@@ -155,11 +155,7 @@ pub fn manifests() -> Vec<PluginManifestV2> {
             "工作流",
             "线性 Step 的润色、压缩、水印与路径模板。",
             vec![Capability::ReadAsset],
-            vec![contribution(
-                ContributionPoint::Page,
-                "page.workflows",
-                "工作流",
-            )],
+            vec![],
         ),
         native(
             "publish-strategy",

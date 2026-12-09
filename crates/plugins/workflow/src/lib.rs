@@ -8,8 +8,7 @@
 
 use domain::{PublishTarget, Workflow, WorkflowStep};
 use kernel_api::{
-    BuiltinPlugin, Contribution, ContributionPoint, InvokeErrorCode, PluginFailure, PluginId,
-    PluginKind, PluginManifestV2,
+    BuiltinPlugin, InvokeErrorCode, PluginFailure, PluginId, PluginKind, PluginManifestV2,
 };
 use persistence_sqlite::{StorageGroupRepository, StorageRepository, WorkflowRepository};
 use serde_json::{Value, json};
@@ -98,12 +97,7 @@ pub fn manifest() -> PluginManifestV2 {
         kind: PluginKind::Native,
         permissions: vec![kernel_api::Capability::ReadAsset],
         default_enabled: true,
-        contributes: vec![Contribution {
-            point: ContributionPoint::Page,
-            id: "page.workflows".to_string(),
-            label: Some("工作流".to_string()),
-            description: None,
-        }],
+        contributes: vec![],
         settings_schema: None,
     }
 }

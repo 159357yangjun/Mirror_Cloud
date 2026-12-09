@@ -269,9 +269,9 @@ migration8 = text('crates/persistence-sqlite/migrations/0008_asset_plugin_output
 application = text('crates/application/src/lib.rs')
 cloud_browser_plugin = text('crates/plugins/cloud-browser/src/lib.rs')
 publish_strategy_plugin = text('crates/plugins/publish-strategy/src/lib.rs')
-publish_page = text('apps/desktop/src/pages/PublishPage.tsx')
+publish_page = text('apps/desktop/src/plugins/publish-strategy/PublishPage.tsx')
 desktop = text('apps/desktop/src/lib/desktop.ts')
-gallery = text('apps/desktop/src/pages/GalleryPage.tsx')
+gallery = text('apps/desktop/src/plugins/cloud-browser/GalleryPage.tsx')
 
 # UX no longer exposes Workflow/方案 as a top-level page.
 require("key: 'workflows'" not in app_shell, 'no Workflow navigation item')
@@ -1101,7 +1101,7 @@ require('queue_batch_delete_storage_entries' in cloud_browser_plugin and 'cloud_
 require('queue_batch_move_storage_entries' in cloud_browser_plugin and 'cloud_batch_move' in cloud_browser_plugin, 'batch cloud move can run as a persistent task')
 require('queue_batch_rename_storage_entries' in cloud_browser_plugin and 'cloud_batch_rename' in cloud_browser_plugin, 'batch cloud rename can run as a persistent task')
 require('commands::queue_batch_delete_storage_entries' in lib and 'commands::queue_batch_move_storage_entries' in lib and 'commands::queue_batch_rename_storage_entries' in lib, 'persistent cloud batch commands are registered')
-def gallery_tasks_key_connected(page_source, key_source):
+def gallery_tasks_key_connected(page_source, key_source, import_literal="../features/tasks/queryKeys"):
     # This static connection check ignores comments and treats quoted/template prose as opaque
     # tokens, so examples of imports/calls cannot stand in for the executable connection.
     def tokens(source):
@@ -1121,7 +1121,7 @@ def gallery_tasks_key_connected(page_source, key_source):
         return sum(haystack[index:index + len(needle)] == needle for index in range(len(haystack) - len(needle) + 1))
 
     page_tokens = tokens(page_source)
-    import_tokens = ['import', '{', 'taskQueryKeys', '}', 'from', ('literal', '../features/tasks/queryKeys')]
+    import_tokens = ['import', '{', 'taskQueryKeys', '}', 'from', ('literal', import_literal)]
     root_tokens = ['export', 'const', 'taskQueryKeys', '=', '{', 'root', ':', '[', ('literal', 'tasks'), ']', 'as', 'const']
     call_tokens = ['void', 'queryClient', '.', 'invalidateQueries', '(', '{', 'queryKey', ':', 'taskQueryKeys', '.', 'root', '}', ')']
     return (occurrences(page_tokens, import_tokens) == 1
@@ -1142,7 +1142,7 @@ require([
     gallery_tasks_key_connected('/*' + _gallery_key_fixture + '*/', _gallery_root_fixture),
     gallery_tasks_key_connected('`' + _gallery_key_fixture + '`', _gallery_root_fixture),
 ] == [True, False, False, False, False, False, False], 'Gallery task-key connection catches missing, wrong and prose-only wiring')
-require('queueBatchDeleteStorageEntries' in gallery and 'queueBatchMoveStorageEntries' in gallery and 'queueBatchRenameStorageEntries' in gallery and gallery_tasks_key_connected(gallery, task_key_source), 'Cloud Manager submits batch mutations to Task Center')
+require('queueBatchDeleteStorageEntries' in gallery and 'queueBatchMoveStorageEntries' in gallery and 'queueBatchRenameStorageEntries' in gallery and gallery_tasks_key_connected(gallery, task_key_source, import_literal="../../features/tasks/queryKeys"), 'Cloud Manager submits batch mutations to Task Center')
 require('"cloud_batch_delete"' in commands_main and '"cloud_batch_move"' in commands_main and '"cloud_batch_rename"' in commands_main, 'Task Center renders persistent cloud batch task types')
 
 
@@ -1845,7 +1845,7 @@ require("if (!deployment.errorKind) return deployment.error ? ` · ${deployment.
 # v1.3.5 task-control, plugin-observability and diagnostics hardening.
 migration13 = text('crates/persistence-sqlite/migrations/0013_plugin_execution_logs.sql')
 task_engine = text('crates/task-engine/src/lib.rs')
-tasks_page = text('apps/desktop/src/pages/TasksPage.tsx')
+tasks_page = text('apps/desktop/src/plugins/task-console/TasksPage.tsx')
 settings_page = text('apps/desktop/src/pages/SettingsPage.tsx')
 integrations = text('apps/desktop/src-tauri/src/commands/integrations.rs')
 settings_panel = text('apps/desktop/src/features/settings/SystemDiagnosticsPanel.tsx')
@@ -2481,7 +2481,7 @@ FAILURE_PAGES = [
     'apps/desktop/src/pages/PluginsPage.tsx',
     'apps/desktop/src/pages/AssetsPage.tsx',
     'apps/desktop/src/pages/StoragesPage.tsx',
-    'apps/desktop/src/pages/TasksPage.tsx',
+    'apps/desktop/src/plugins/task-console/TasksPage.tsx',
 ]
 _raw_headline = [p for p in FAILURE_PAGES if re.search(r'读取失败：\{String\(', text(p))]
 require(not _raw_headline, f'no read-failure panel prints String(error) as its headline (offenders: {", ".join(_raw_headline) or "none"})')
@@ -2510,7 +2510,7 @@ require('本文件不再手写事实' in text('.ai/STATE.md'),
 shell_copy = text('apps/desktop/src/components/AppShell.tsx')
 settings_copy = text('apps/desktop/src/pages/SettingsPage.tsx')
 guide_copy = text('apps/desktop/src/components/HelpCenterDialog.tsx')
-publish_copy = text('apps/desktop/src/pages/PublishPage.tsx')
+publish_copy = text('apps/desktop/src/plugins/publish-strategy/PublishPage.tsx')
 upload_copy = text('apps/desktop/src/components/UploadDialog.tsx')
 require('UX / Sync / Theme 开发中' not in shell_copy
         and '检查更新仅提示；下载和安装需手动确认' in shell_copy,

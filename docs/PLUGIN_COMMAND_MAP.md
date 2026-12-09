@@ -115,8 +115,8 @@
 
 - 内核 crate：`crates/kernel-api`（清单 v2 类型）、`crates/plugin-host`（注册/开关/贡献/分发）、`crates/kernel`（14 个内置插件装配）；`src-tauri` 仅做 `AppState.kernel` 装配与 `plugin_invoke` 边界转换。
 - 可调用方法：P1 只有 `diagnostics.get` 真实返回；其余 13 个插件的方法随 P2 迁移逐个落地，未实现时返回 `unknown_method`（不伪造成功）。
-- 前端：`apps/desktop/src/plugin-ui/registry.ts` 当前映射 7 个页面（assets/storages/plugins/settings + publish/gallery/tasks）；`page.workflows` 贡献已在清单声明，但同一页面在迁移前从未渲染，P2 随 workflow UI 迁移补齐，行为保持不变。
-- 契约脚本：`scripts/check_kernel_deps.py`（依赖方向）、`scripts/check_plugin_contracts.py`（14 插件/14 贡献/9 贡献点 + schema/ADR/registry 存在性）。
+- 前端：`apps/desktop/src/plugin-ui/registry.ts` 的内核页（assets/storages/plugins/settings）直接挂载；插件页（publish/gallery/tasks）统一由构建期收集的 `apps/desktop/src/plugins/*/ui.ts` 模块贡献，禁用插件后页面与导航随贡献点一起消失。原 `page.workflows` 贡献对应的孤儿页已随 P3 删除，方案不再有可达 UI。
+- 契约脚本：`scripts/check_kernel_deps.py`（依赖方向）、`scripts/check_plugin_contracts.py`（14 插件/13 贡献/9 贡献点 + schema/ADR/registry 存在性）。
 
 ## 契约检查口径（P1 起）
 

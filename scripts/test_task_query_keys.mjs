@@ -11,10 +11,10 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const srcRoot = resolve(root, 'apps/desktop/src')
 const keysPath = resolve(srcRoot, 'features/tasks/queryKeys.ts')
 const expected = {
-  'pages/TasksPage.tsx': ['query:list', 'invalidate:root', 'invalidate:root', 'patch:list', 'invalidate:root'],
-  'pages/PublishPage.tsx': ['query:publishRecent'],
+  'plugins/task-console/TasksPage.tsx': ['query:list', 'invalidate:root', 'invalidate:root', 'patch:list', 'invalidate:root'],
+  'plugins/publish-strategy/PublishPage.tsx': ['query:publishRecent'],
   'pages/AssetsPage.tsx': ['invalidate:root', 'invalidate:root', 'invalidate:root', 'invalidate:root'],
-  'pages/GalleryPage.tsx': ['invalidate:root', 'invalidate:root', 'invalidate:root'],
+  'plugins/cloud-browser/GalleryPage.tsx': ['invalidate:root', 'invalidate:root', 'invalidate:root'],
   'components/UploadDialog.tsx': ['query:root', 'patch:root', 'invalidate:root', 'invalidate:root', 'invalidate:root'],
 }
 const source = (path) => readFileSync(resolve(root, path), 'utf8')
@@ -156,7 +156,7 @@ function seed(client) {
   client.setQueryData(['assets'], ['asset'])
 }
 await check('TasksPage progress patches only the selected limit without invalidation', async () => {
-  const f = await effectFixture('apps/desktop/src/pages/TasksPage.tsx')
+  const f = await effectFixture('apps/desktop/src/plugins/task-console/TasksPage.tsx')
   seed(f.client)
   f.handler({ payload: { id: 'task-1', status: 'running', progress: 47, error: null } })
   assert.deepEqual(f.client.getQueryData(['tasks', 100])[0], { ...originalRows[0], status: 'running', progress: 47 })
@@ -165,7 +165,7 @@ await check('TasksPage progress patches only the selected limit without invalida
   f.dispose(); f.client.clear()
 })
 await check('TasksPage terminal event patches its limit then invalidates tasks and assets', async () => {
-  const f = await effectFixture('apps/desktop/src/pages/TasksPage.tsx')
+  const f = await effectFixture('apps/desktop/src/plugins/task-console/TasksPage.tsx')
   seed(f.client)
   f.handler({ payload: { id: 'task-1', status: 'failed', progress: 80, error: 'failure' } })
   assert.equal(f.client.getQueryData(['tasks', 100])[0].error, 'failure')
@@ -185,7 +185,7 @@ await check('UploadDialog patches only the root for tracked tasks and ignores ot
   f.dispose(); f.client.clear()
 })
 await check('event patch does not create a cache entry when the list is absent', async () => {
-  for (const path of ['apps/desktop/src/pages/TasksPage.tsx', 'apps/desktop/src/components/UploadDialog.tsx']) {
+  for (const path of ['apps/desktop/src/plugins/task-console/TasksPage.tsx', 'apps/desktop/src/components/UploadDialog.tsx']) {
     const f = await effectFixture(path)
     f.handler({ payload: { id: 'task-1', status: 'running', progress: 1 } })
     assert.equal(f.client.getQueryCache().getAll().length, 0)
@@ -195,7 +195,7 @@ await check('event patch does not create a cache entry when the list is absent',
 // Execute the actual batch callbacks without a component or remote API. Native queueing and
 // confirmation are substituted; the cache client and the callback control flow are real.
 function galleryBatch(operation, reject = false, confirmed = true) {
-  const path = 'apps/desktop/src/pages/GalleryPage.tsx'
+  const path = 'apps/desktop/src/plugins/cloud-browser/GalleryPage.tsx'
   const text = source(path), ast = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
   const declarations = new Map()
   function visit(node) {

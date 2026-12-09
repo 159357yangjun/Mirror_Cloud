@@ -21,13 +21,12 @@ const MARK_END = '<!-- THEME_FACE_TABLE:END -->'
 // A face paints pixels the three themes have to reach. A page's extracted presentation can have
 // multiple source files without adding a face or changing the census. Shared dialogs stay apart.
 const FACES = [
-  ['页面 · 发布', 'apps/desktop/src/pages/PublishPage.tsx'],
+  ['页面 · 发布', 'apps/desktop/src/plugins/publish-strategy/PublishPage.tsx'],
   ['页面 · 资源', 'apps/desktop/src/pages/AssetsPage.tsx'],
   ['页面 · 云端', 'apps/desktop/src/pages/StoragesPage.tsx'],
-  ['页面 · 图库', 'apps/desktop/src/pages/GalleryPage.tsx'],
+  ['页面 · 图库', 'apps/desktop/src/plugins/cloud-browser/GalleryPage.tsx'],
   ['页面 · 插件', 'apps/desktop/src/pages/PluginsPage.tsx'],
-  ['页面 · 任务', 'apps/desktop/src/pages/TasksPage.tsx'],
-  ['页面 · 方案', 'apps/desktop/src/pages/WorkflowsPage.tsx'],
+  ['页面 · 任务', 'apps/desktop/src/plugins/task-console/TasksPage.tsx'],
   ['页面 · 设置', 'apps/desktop/src/pages/SettingsPage.tsx', ['apps/desktop/src/pages/SettingsPage.tsx', 'apps/desktop/src/features/settings/SystemDiagnosticsPanel.tsx']],
   ['弹窗 · Confirm', 'apps/desktop/src/components/ConfirmDialog.tsx'],
   ['弹窗 · 帮助中心', 'apps/desktop/src/components/HelpCenterDialog.tsx'],
@@ -36,7 +35,6 @@ const FACES = [
   ['弹窗 · 云端浏览', 'apps/desktop/src/components/StorageBrowserDialog.tsx'],
   ['弹窗 · 云端配置', 'apps/desktop/src/components/StorageSetupDialog.tsx'],
   ['弹窗 · 多云组', 'apps/desktop/src/components/StorageGroupDialog.tsx'],
-  ['弹窗 · 方案配置', 'apps/desktop/src/components/WorkflowSetupDialog.tsx'],
   ['面板 · 主题', 'apps/desktop/src/components/ThemePanel.tsx'],
   ['壳层 · AppShell', 'apps/desktop/src/components/AppShell.tsx'],
   ['壳层 · PageHeader', 'apps/desktop/src/components/PageHeader.tsx'],

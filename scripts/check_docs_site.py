@@ -140,7 +140,7 @@ for path in content_files:
             phantom.append(f'{location}:{segment}')
 require(not phantom, f'tutorials only name UI the app renders (phantom: {phantom})')
 
-# Recipes/方案 can only be created from WorkflowsPage, which has no navigation entry, so no
+# Recipes/方案 have no reachable UI (the 方案 page was removed as an orphan), so no
 # tutorial may tell the reader to create or install one. Negated sentences are the correct case.
 NEGATION = ('不要求', '不需要', '无需', '不必', '不是必须', '不天然')
 recipe_line = re.compile(r'(创建|安装)[^\n]{0,12}(方案|Recipe)')

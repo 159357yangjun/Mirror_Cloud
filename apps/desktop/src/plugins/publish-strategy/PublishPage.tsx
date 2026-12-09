@@ -1,6 +1,6 @@
-import { assetQueryKeys } from '../features/assets/queryKeys'
-import { taskQueryKeys } from '../features/tasks/queryKeys'
-import { workflowQueryKeys } from '../features/workflows/queryKeys'
+import { assetQueryKeys } from '../../features/assets/queryKeys'
+import { taskQueryKeys } from '../../features/tasks/queryKeys'
+import { workflowQueryKeys } from '../../features/workflows/queryKeys'
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
@@ -15,8 +15,8 @@ import {
   UploadCloud,
   Zap,
 } from 'lucide-react'
-import { PageHeader } from '../components/PageHeader'
-import { PageLayout } from '../components/PageLayout'
+import { PageHeader } from '../../components/PageHeader'
+import { PageLayout } from '../../components/PageLayout'
 import {
   copyText,
   getDefaultPublishTarget,
@@ -28,11 +28,11 @@ import {
   listTasks,
   saveOutputPreferences,
   setDefaultPublishTarget,
-} from '../lib/desktop'
-import { formatPublishedAsset } from '../lib/output'
-import { useAppStore } from '../store/useAppStore'
-import { notifyError } from '../store/useToastStore'
-import type { OutputFormat } from '../types'
+} from '../../lib/desktop'
+import { formatPublishedAsset } from '../../lib/output'
+import { useAppStore } from '../../store/useAppStore'
+import { notifyError } from '../../store/useToastStore'
+import type { OutputFormat } from '../../types'
 
 const IMAGE_EXTENSIONS = new Set(['bmp', 'gif', 'jpeg', 'jpg', 'png', 'webp'])
 const FORMAT_LABELS: Record<OutputFormat, string> = {

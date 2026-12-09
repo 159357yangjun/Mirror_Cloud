@@ -113,7 +113,6 @@ mod tests {
         let ids: Vec<_> = pages.iter().map(|(_, item)| item.id.as_str()).collect();
         assert!(ids.contains(&"page.gallery"));
         assert!(ids.contains(&"page.tasks"));
-        assert!(ids.contains(&"page.workflows"));
         assert!(ids.contains(&"page.publish"));
     }
 

@@ -88,7 +88,7 @@ function eventEffect(path, eventName, runtime = true) {
 
 const sites = [
   ['App', 'apps/desktop/src/App.tsx', 'asset://published'],
-  ['Tasks', 'apps/desktop/src/pages/TasksPage.tsx', 'task://updated'],
+  ['Tasks', 'apps/desktop/src/plugins/task-console/TasksPage.tsx', 'task://updated'],
   ['Upload', 'apps/desktop/src/components/UploadDialog.tsx', 'task://updated'],
 ]
 let checks = 0

@@ -11,13 +11,11 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const srcRoot = resolve(root, 'apps/desktop/src')
 const keysPath = resolve(srcRoot, 'features/workflows/queryKeys.ts')
 const expected = {
-  'pages/WorkflowsPage.tsx': ['query:recipes', 'query:workflows', 'invalidate:workflows', 'invalidate:workflows'],
-  'pages/PublishPage.tsx': ['invalidate:workflows'],
+  'plugins/publish-strategy/PublishPage.tsx': ['invalidate:workflows'],
   'pages/StoragesPage.tsx': ['invalidate:workflows', 'invalidate:workflows'],
   'pages/SettingsPage.tsx': ['invalidate:workflows'],
   'components/StorageSetupDialog.tsx': ['invalidate:workflows'],
   'components/UploadDialog.tsx': ['query:workflows'],
-  'components/WorkflowSetupDialog.tsx': ['invalidate:workflows'],
 }
 
 let checks = 0
