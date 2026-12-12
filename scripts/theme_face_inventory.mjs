@@ -33,7 +33,7 @@ const FACES = [
   ['弹窗 · Provider 选择', 'apps/desktop/src/components/ProviderPickerDialog.tsx'],
   ['弹窗 · 上传', 'apps/desktop/src/components/UploadDialog.tsx'],
   ['弹窗 · 云端浏览', 'apps/desktop/src/components/StorageBrowserDialog.tsx'],
-  ['弹窗 · 云端配置', 'apps/desktop/src/components/StorageSetupDialog.tsx'],
+  ['弹窗 · 云端配置', 'apps/desktop/src/components/StorageSetupDialog.tsx', ['apps/desktop/src/components/StorageSetupDialog.tsx', 'apps/desktop/src/components/SetupShared.tsx', 'apps/desktop/src/components/kernelSetupPanels.tsx', 'apps/desktop/src/components/R2GuidedFields.tsx', 'apps/desktop/src/plugins/provider-opendal-extra/SetupPanels.tsx', 'apps/desktop/src/plugins/provider-github/ui.tsx', 'apps/desktop/src/plugins/provider-gitee/ui.tsx']],
   ['弹窗 · 多云组', 'apps/desktop/src/components/StorageGroupDialog.tsx'],
   ['面板 · 主题', 'apps/desktop/src/components/ThemePanel.tsx'],
   ['壳层 · AppShell', 'apps/desktop/src/components/AppShell.tsx'],

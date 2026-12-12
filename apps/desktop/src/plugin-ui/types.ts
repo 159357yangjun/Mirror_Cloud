@@ -1,4 +1,12 @@
 import type { ComponentType } from 'react'
+import type { PortableStorageProfile } from '../lib/desktop'
+import type { R2SafeDiagnosis } from '../lib/r2Diagnostics'
+import type {
+  CreateObjectStorageInput,
+  CreateRepositoryStorageInput,
+  CreateS3StorageInput,
+  CreateWebDavStorageInput,
+} from '../types'
 
 /** 贡献点白名单，与 `crates/kernel-api` 的 `ContributionPoint` 同值。 */
 export const CONTRIBUTION_POINTS = [
@@ -27,7 +35,51 @@ export interface PageEntry {
   builtin: boolean
 }
 
-/** 插件 UI 模块约定：默认导出 `pages` 数组（构建期静态收集）。 */
+/** 插件 UI 模块约定：默认导出 `pages` / `setupPanels` 数组（构建期静态收集）。 */
 export interface PluginUiModule {
   pages?: PageEntry[]
+  setupPanels?: SetupPanelEntry[]
+}
+
+/** 云端配置弹窗中的面板贡献：每个云端类型一个面板，构建期收集，禁用插件即注销。 */
+export interface SetupPanelEntry {
+  /** 稳定贡献 id，例如 `setup.r2`。 */
+  id: string
+  /** 归属插件 id；内核兜底面板（r2/s3）用 `kernel`。 */
+  pluginId: string
+  /** 面板标题，注入弹窗头部。 */
+  title: string
+  /** 面板组件，负责表单状态、校验与字段，弹窗外壳提供提交/确认流。 */
+  component: ComponentType<SetupPanelProps>
+  /** true = 内核提供，插件不能覆盖。 */
+  builtin: boolean
+}
+
+/** 面板提交给外壳的表单值：按 provider 类别择一填写。 */
+export type SetupForm =
+  | ({ kind: 's3' } & CreateS3StorageInput)
+  | ({ kind: 'object' } & CreateObjectStorageInput)
+  | ({ kind: 'repository' } & CreateRepositoryStorageInput)
+  | ({ kind: 'webdav' } & CreateWebDavStorageInput)
+
+/** 面板从弹窗外壳收到的上下文。表单状态、校验与字段完全由面板自持。 */
+export interface SetupPanelProps {
+  /** 打开时恢复的 profile（可移植配置回填）；无则 null。 */
+  restoreProfile: PortableStorageProfile | null
+  /** 上次提交失败的信息，面板渲染错误条与诊断块用；无则 null。 */
+  failure: SetupFailure | null
+  /** 把当前表单与校验结果交给外壳；外壳执行确认流与 mutation。 */
+  submit: (form: SetupForm) => void
+  /** 把「还需填写」列表上报外壳（页脚展示）。 */
+  reportMissing: (fields: string[]) => void
+  /** 面板把自己的提交函数注册给外壳（外壳的提交按钮触发它）。 */
+  registerSubmit: (run: (() => void) | null) => void
+  /** 关闭弹窗。 */
+  close: () => void
+}
+
+/** 上次提交失败的载荷：错误消息 + 可选富诊断（当前仅 r2 提供诊断）。 */
+export interface SetupFailure {
+  message: string
+  diagnosis: R2SafeDiagnosis | null
 }

@@ -2,7 +2,8 @@ import { AssetsPage } from '../pages/AssetsPage'
 import { PluginsPage } from '../pages/PluginsPage'
 import { SettingsPage } from '../pages/SettingsPage'
 import { StoragesPage } from '../pages/StoragesPage'
-import type { PageEntry, PluginUiModule } from './types'
+import { R2SetupPanel, S3SetupPanel } from '../components/kernelSetupPanels'
+import type { PageEntry, PluginUiModule, SetupPanelEntry } from './types'
 
 /** 内核基础页：存活不依赖任何插件，禁用插件不影响它们。 */
 const kernelPages: PageEntry[] = [
@@ -16,7 +17,7 @@ const kernelPages: PageEntry[] = [
 
 // 构建期静态收集（ADR 0004）：v1 只从内置插件目录取 UI 模块，不做运行时下载。
 // 该 glob 在没有任何插件 UI 时返回空对象，Vite 不报错。
-const pluginUiModules = import.meta.glob('../plugins/*/ui.ts', {
+const pluginUiModules = import.meta.glob(['../plugins/*/ui.ts', '../plugins/*/ui.tsx'], {
   eager: true,
 }) as Record<string, PluginUiModule>
 
@@ -26,6 +27,29 @@ function collectPluginUiPages(): PageEntry[] {
     if (Array.isArray(module.pages)) pages.push(...module.pages)
   }
   return pages
+}
+
+/** 云端配置弹窗的面板贡献：由构建期插件 ui 模块收集，禁用插件即注销。 */
+const setupPanels = new Map<string, SetupPanelEntry>()
+// 内核兜底面板先注册（r2/s3），插件面板随后注册且不能覆盖同 id。
+for (const entry of [
+  { id: 'setup.r2', pluginId: 'kernel', title: 'Cloudflare R2', component: R2SetupPanel, builtin: true },
+  { id: 'setup.s3', pluginId: 'kernel', title: 'S3 Compatible', component: S3SetupPanel, builtin: true },
+] satisfies SetupPanelEntry[]) {
+  setupPanels.set(entry.id, entry)
+}
+for (const module of Object.values(pluginUiModules)) {
+  if (!Array.isArray(module.setupPanels)) continue
+  for (const entry of module.setupPanels) {
+    // 内核面板优先；重复 id 保留先注册者，与页面 registry 同规则。
+    if (setupPanels.has(entry.id)) continue
+    setupPanels.set(entry.id, entry)
+  }
+}
+
+/** 按稳定 id 解析配置面板；未知或插件禁用返回 undefined（调用方渲染空）。 */
+export function resolveSetupPanel(id: string): SetupPanelEntry | undefined {
+  return setupPanels.get(id)
 }
 
 const registry = new Map<string, PageEntry>()

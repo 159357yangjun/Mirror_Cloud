@@ -382,9 +382,15 @@ require(plugin_lib.count('require_https_or_loopback(value)') >= 1 and 'fn http_e
 require(commands_src.count('plugin_runtime::require_https_or_loopback(') == 3,
         f'all three storage-creation paths call the policy exactly once each (found {commands_src.count("plugin_runtime::require_https_or_loopback(")})')
 setup_dialog = text('apps/desktop/src/components/StorageSetupDialog.tsx')
-require('const insecureHttp' in setup_dialog and setup_dialog.count('insecureHttp(s3Form.endpoint)') == 1
-        and setup_dialog.count('insecureHttp(objectForm.endpoint)') == 1
-        and setup_dialog.count('insecureHttp(webdavForm.endpoint)') == 1,
+# P3: endpoint forms moved from the monolithic dialog into plugin-owned panels. Check the
+# union of shell + kernel + provider panels so the count stays three, exactly as before.
+setup_endpoint_forms = (setup_dialog
+    + text('apps/desktop/src/components/kernelSetupPanels.tsx')
+    + text('apps/desktop/src/plugins/provider-opendal-extra/SetupPanels.tsx'))
+require('export function insecureHttp' in text('apps/desktop/src/components/SetupShared.tsx')
+        and setup_endpoint_forms.count('insecureHttp(form.endpoint)') == 3
+        and 'localhost' in text('apps/desktop/src/components/SetupShared.tsx')
+        and '127.0.0.1' in text('apps/desktop/src/components/SetupShared.tsx'),
         'the UI mirrors the policy on all three endpoint forms: localhost-only plain HTTP')
 require('plain HTTP is only allowed for loopback hosts' in plugin_lib,
         'the refusal message names the loopback carve-out explicitly')
@@ -1938,10 +1944,15 @@ require(re.search(r':root\[data-theme="midnight"\]\s*\{\s*color-scheme:\s*dark',
 opendal_storage = text('crates/storage-opendal/src/lib.rs')
 github_storage = text('crates/storage-github/src/lib.rs')
 setup_dialog = text('apps/desktop/src/components/StorageSetupDialog.tsx')
+# P3: form labels moved to the plugin-owned panels; check the same union as the endpoint policy.
+setup_labels = (setup_dialog
+    + text('apps/desktop/src/components/kernelSetupPanels.tsx')
+    + text('apps/desktop/src/plugins/provider-opendal-extra/SetupPanels.tsx')
+    + text('apps/desktop/src/components/SetupShared.tsx'))
 require(opendal_storage.count('standard_capabilities(config.public_base_url.is_some())') == 4, 'S3/R2, OSS, COS and WebDAV can only build a public URL from the configured domain')
 require('raw.githubusercontent.com' in github_storage, 'GitHub storage derives a Raw URL when no custom domain is set')
-require(setup_dialog.count('公开访问域名（发布到该云端时必填') == 3, 'every provider without a derived public URL states when the domain is required')
-require(setup_dialog.count('自定义公开域名（可选') == 1, 'repository providers keep the custom domain optional')
+require(setup_labels.count('公开访问域名（发布到该云端时必填') == 3, 'every provider without a derived public URL states when the domain is required')
+require(setup_labels.count('自定义公开域名（可选') == 1, 'repository providers keep the custom domain optional')
 
 # Destructive gates must use the in-app dialog: window.confirm suspends painting in WebView2 and
 # looks like browser chrome, while confirmAction fails closed - with no dialog mounted the promise
