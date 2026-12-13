@@ -33,6 +33,10 @@ export interface PageEntry {
   component: ComponentType
   /** true = 内核提供，插件不能覆盖。 */
   builtin: boolean
+  /** 导航顺序（小者在前），与 manifest 贡献的 order 对齐；缺省按注册序。 */
+  order?: number
+  /** 导航图标名（lucide 图标键），与 manifest 贡献的 icon 对齐。 */
+  icon?: string
 }
 
 /** 插件 UI 模块约定：默认导出 `pages` / `setupPanels` 数组（构建期静态收集）。 */

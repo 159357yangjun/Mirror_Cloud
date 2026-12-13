@@ -12,11 +12,24 @@ use kernel_api::{
 use serde_json::Value;
 
 fn contribution(point: ContributionPoint, id: &str, label: &str) -> Contribution {
+    contribution_ordered(point, id, label, None, None)
+}
+
+/// 带顺序与图标的贡献（导航/托盘项由 manifest 驱动顺序与图标）。
+fn contribution_ordered(
+    point: ContributionPoint,
+    id: &str,
+    label: &str,
+    order: Option<i32>,
+    icon: Option<&str>,
+) -> Contribution {
     Contribution {
         point,
         id: id.to_string(),
         label: Some(label.to_string()),
         description: None,
+        order,
+        icon: icon.map(str::to_string),
     }
 }
 
@@ -163,7 +176,13 @@ pub fn manifests() -> Vec<PluginManifestV2> {
             "单目标发布、主备镜像、镜像全部与云端修复。",
             vec![Capability::ReadAsset, Capability::ProviderConfig],
             vec![
-                contribution(ContributionPoint::Page, "page.publish", "发布"),
+                contribution_ordered(
+                    ContributionPoint::Page,
+                    "page.publish",
+                    "上传",
+                    Some(10),
+                    Some("Upload"),
+                ),
                 contribution(
                     ContributionPoint::PublishStrategy,
                     "strategy.primary",
@@ -201,17 +220,25 @@ pub fn manifests() -> Vec<PluginManifestV2> {
             "任务中心",
             "任务列表、取消、重试与批量队列。",
             vec![],
-            vec![contribution(ContributionPoint::Page, "page.tasks", "任务")],
+            vec![contribution_ordered(
+                ContributionPoint::Page,
+                "page.tasks",
+                "任务",
+                Some(50),
+                Some("ListTodo"),
+            )],
         ),
         native(
             "integrations-os",
             "系统集成",
             "Typora、全局快捷键、右键菜单与 Local HTTP API。",
             vec![Capability::FsPaths],
-            vec![contribution(
+            vec![contribution_ordered(
                 ContributionPoint::TrayItem,
                 "tray.integrations",
                 "系统集成",
+                Some(90),
+                Some("Plug"),
             )],
         ),
         native(

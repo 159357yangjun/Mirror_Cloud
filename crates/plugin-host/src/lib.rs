@@ -260,6 +260,8 @@ impl BuiltinPlugin for EchoPlugin {
                 id: "page.echo".into(),
                 label: Some("Echo".into()),
                 description: None,
+                order: Some(10),
+                icon: Some("Boxes".into()),
             }],
             settings_schema: None,
         }

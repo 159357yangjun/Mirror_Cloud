@@ -981,7 +981,7 @@ print(f'user-flow section [integrity hardening] | checks so far: {len(checks)}')
 # v1.3.0 core/UI/cloud-manager architecture.
 require("pub struct PublisherCore" in application and "StorageGroupStrategy::MirrorAll" in application and "StorageGroupStrategy::PrimaryWithBackups" in application, 'PublisherCore owns multi-cloud strategy semantics')
 require("PublisherCore::publish_group" in commands, 'Tauri publish path delegates multi-cloud strategy to PublisherCore')
-require("page: 'publish'" in text('apps/desktop/src/store/useAppStore.ts') and "key: 'publish'" in app_shell, 'Publish Center is the default product entry point')
+require("page: 'publish'" in text('apps/desktop/src/store/useAppStore.ts') and "id: 'publish'" in text('apps/desktop/src/plugins/publish-strategy/ui.ts'), 'Publish Center is the default product entry point')
 require("getCurrentWebviewWindow().onDragDropEvent" in publish_page and "openUpload('clipboard')" in publish_page and "openUpload('urls')" in publish_page, 'Publish Center exposes drag/drop clipboard and URL entry points')
 require("setDefaultPublishTarget" in publish_page and "saveOutputPreferences" in publish_page, 'Publish Center controls target and output format without duplicating publish logic')
 require("delete_storage_entry" in commands and "download_storage_entry" in commands and "commands::delete_storage_entry" in lib and "commands::download_storage_entry" in lib, 'cloud file delete/download commands are implemented and registered')

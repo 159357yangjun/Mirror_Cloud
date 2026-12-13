@@ -68,7 +68,7 @@ def main() -> int:
 
     seen_contributions: set[tuple[str, str]] = set()
     for point, contribution_id in re.findall(
-        r'contribution\(\s*ContributionPoint::(\w+),\s*"([^"]+)"', text
+        r'contribution(?:_ordered)?\(\s*ContributionPoint::(\w+),\s*"([^"]+)"', text
     ):
         if point not in POINT_PREFIX:
             fail(failures, f"unknown contribution point in builtin.rs: {point}")

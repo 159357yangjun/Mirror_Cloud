@@ -238,6 +238,8 @@ pub fn manifest() -> PluginManifestV2 {
             id: "image.resize".to_string(),
             label: Some("缩放".to_string()),
             description: None,
+            order: None,
+            icon: None,
         }],
         settings_schema: None,
     }

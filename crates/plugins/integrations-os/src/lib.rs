@@ -65,6 +65,8 @@ pub fn manifest() -> PluginManifestV2 {
             id: "tray.integrations".into(),
             label: Some("系统集成".into()),
             description: None,
+            order: Some(90),
+            icon: Some("Plug".into()),
         }],
         settings_schema: None,
     }

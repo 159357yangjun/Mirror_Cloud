@@ -32,6 +32,8 @@ pub fn manifest() -> PluginManifestV2 {
             id: "ai".to_string(),
             label: Some("AI".to_string()),
             description: Some("AI 模型与凭据设置。".to_string()),
+            order: None,
+            icon: None,
         }],
         settings_schema: None,
     }

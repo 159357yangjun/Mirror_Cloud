@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { BookOpen, Boxes, Cloud, Images, ListTodo, Palette, Plug, Settings, Upload } from 'lucide-react'
+import { BookOpen, Boxes, Cloud, Images, ListTodo, Palette, Plug, Settings, Upload, type LucideIcon } from 'lucide-react'
 import { checkForUpdates, getDocsBaseUrl, getUpdateStatus, openExternalUrlOrReport } from '../lib/desktop'
 import {
   applyThemePreferences,
@@ -9,21 +9,24 @@ import {
   type ThemePreferences,
 } from '../lib/theme'
 import { useAppStore } from '../store/useAppStore'
+import { navItems } from '../plugin-ui/registry'
 import type { PageKey } from '../types'
 import { HelpCenterDialog } from './HelpCenterDialog'
 import { ThemePanel } from './ThemePanel'
 import { VideoWallpaper } from './VideoWallpaper'
 import { notifyError } from '../store/useToastStore'
 
-const items: Array<{ key: PageKey; label: string; icon: typeof Boxes }> = [
-  { key: 'publish', label: '上传', icon: Upload },
-  { key: 'assets', label: '上传记录', icon: Boxes },
-  { key: 'storages', label: '云端配置', icon: Cloud },
-  { key: 'gallery', label: '云端文件', icon: Images },
-  { key: 'plugins', label: '插件', icon: Plug },
-  { key: 'tasks', label: '任务', icon: ListTodo },
-  { key: 'settings', label: '设置', icon: Settings },
-]
+/** 图标名 → lucide 组件（与 manifest 贡献的 icon 名同值；未知图标回落 Boxes）。 */
+const NAV_ICONS: Record<string, LucideIcon> = {
+  Upload, Boxes, Cloud, Images, ListTodo, Plug, Settings,
+}
+
+/** 导航项由 plugin-ui registry 的贡献（含 manifest order/icon）生成，顺序与图标均来自清单。 */
+const items = navItems().map((entry) => ({
+  key: entry.id as PageKey,
+  label: entry.title,
+  icon: NAV_ICONS[entry.icon ?? ''] ?? Boxes,
+}))
 
 const FIRST_RUN_HELP_KEY = 'image-hosting-platform.help.seen-v1'
 

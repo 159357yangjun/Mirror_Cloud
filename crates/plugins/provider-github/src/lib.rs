@@ -38,6 +38,8 @@ pub fn manifest() -> PluginManifestV2 {
             id: "provider.github".to_string(),
             label: Some("GitHub".to_string()),
             description: None,
+            order: None,
+            icon: None,
         }],
         settings_schema: None,
     }

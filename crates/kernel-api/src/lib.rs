@@ -170,6 +170,12 @@ pub struct Contribution {
     pub label: Option<String>,
     #[serde(default)]
     pub description: Option<String>,
+    /// 导航/托盘等有序贡献点的显示顺序（小者在前）；与 schema 的 uiPage/trayItem.order 对齐。
+    #[serde(default)]
+    pub order: Option<i32>,
+    /// 导航项的图标名（前端 lucide 图标键）；与 schema 的 uiPage.icon 对齐。
+    #[serde(default)]
+    pub icon: Option<String>,
 }
 
 /// 插件清单 v2。`contributes` 只允许白名单贡献点；字段与 ADR 0002 一致。
@@ -427,6 +433,8 @@ mod tests {
                 id: "provider.github".into(),
                 label: Some("GitHub".into()),
                 description: None,
+                order: None,
+                icon: None,
             }],
             settings_schema: Some(json!({"type": "object"})),
         }

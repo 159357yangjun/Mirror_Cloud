@@ -119,7 +119,15 @@ def split_targets(value: str) -> list:
 
 
 source = app_source_text()
-nav_labels = set(re.findall(r"\{ key: '[a-z]+', label: '([^']+)'", text('apps/desktop/src/components/AppShell.tsx')))
+# P3: nav labels moved from a hardcoded AppShell array to build-time page contributions.
+# Read the same labels from the registry + ui modules so the reachability guard stays strict.
+nav_source = '\n'.join(text(p) for p in (
+    'apps/desktop/src/plugin-ui/registry.ts',
+    'apps/desktop/src/plugins/publish-strategy/ui.ts',
+    'apps/desktop/src/plugins/cloud-browser/ui.ts',
+    'apps/desktop/src/plugins/task-console/ui.ts',
+))
+nav_labels = set(re.findall(r"title: '([^']+)'", nav_source))
 require(len(nav_labels) >= 7, f'app navigation is enumerable for tutorial checks (found {sorted(nav_labels)})')
 
 phantom = []

@@ -38,6 +38,8 @@ pub fn manifest() -> PluginManifestV2 {
             id: "provider.gitee".to_string(),
             label: Some("Gitee".to_string()),
             description: None,
+            order: None,
+            icon: None,
         }],
         settings_schema: None,
     }

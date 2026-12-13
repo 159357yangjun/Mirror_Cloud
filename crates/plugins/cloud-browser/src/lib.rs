@@ -59,6 +59,8 @@ pub fn manifest() -> PluginManifestV2 {
             id: "page.gallery".into(),
             label: Some("云端文件".into()),
             description: None,
+            order: Some(40),
+            icon: Some("Images".into()),
         }],
         settings_schema: None,
     }

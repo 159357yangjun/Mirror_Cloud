@@ -7,10 +7,10 @@ import type { PageEntry, PluginUiModule, SetupPanelEntry } from './types'
 
 /** 内核基础页：存活不依赖任何插件，禁用插件不影响它们。 */
 const kernelPages: PageEntry[] = [
-  { id: 'assets', pluginId: 'kernel', title: '上传记录', component: AssetsPage, builtin: true },
-  { id: 'storages', pluginId: 'kernel', title: '云端配置', component: StoragesPage, builtin: true },
-  { id: 'plugins', pluginId: 'kernel', title: '插件', component: PluginsPage, builtin: true },
-  { id: 'settings', pluginId: 'kernel', title: '设置', component: SettingsPage, builtin: true },
+  { id: 'assets', pluginId: 'kernel', title: '上传记录', component: AssetsPage, builtin: true, order: 20, icon: 'Boxes' },
+  { id: 'storages', pluginId: 'kernel', title: '云端配置', component: StoragesPage, builtin: true, order: 30, icon: 'Cloud' },
+  { id: 'plugins', pluginId: 'kernel', title: '插件', component: PluginsPage, builtin: true, order: 60, icon: 'Plug' },
+  { id: 'settings', pluginId: 'kernel', title: '设置', component: SettingsPage, builtin: true, order: 70, icon: 'Settings' },
 ]
 
 /** 内置插件承载的页面：统一由构建期插件目录下的 ui.ts 模块贡献，禁用插件后由 PageHost 返回空，导航随贡献点消失。 */
@@ -68,4 +68,9 @@ export function resolvePage(id: string): PageEntry | undefined {
 /** 当前可见页面列表（内核页 + 启用插件页，P1 均为构建期内置）。 */
 export function allPages(): PageEntry[] {
   return [...registry.values()]
+}
+
+/** 导航项：由页面贡献的 order（与 manifest 一致）排序，稳定 id 兜底同序号。 */
+export function navItems(): PageEntry[] {
+  return allPages().sort((a, b) => (a.order ?? 100) - (b.order ?? 100) || a.id.localeCompare(b.id))
 }
