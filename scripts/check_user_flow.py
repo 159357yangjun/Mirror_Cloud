@@ -1017,7 +1017,7 @@ require(integrations.count('cli::upload_with_default_workflow') >= 2, 'Local API
 require('get_local_api_info' in integrations and 'regenerate_local_api_token' in integrations and 'commands::integrations::get_local_api_info' in lib, 'Local API status/token commands are registered')
 require('TrayIconBuilder' in integrations and 'setup_tray(app)?' in lib and 'CloseRequested' in lib and 'api.prevent_close()' in lib, 'tray background mode keeps integrations available when the main window closes')
 require('features = ["tray-icon"]' in cargo_desktop and '"net", "io-util"' in cargo_root, 'Tauri tray and Tokio local networking features are enabled')
-require('Local HTTP API' in settings_page and 'copyApiToken' in settings_page and 'regenerateApiToken' in settings_page, 'Settings exposes real Local API status and token controls')
+require(all(s in settings_page + text('apps/desktop/src/plugins/integrations-os/SettingsSections.tsx') for s in ('Local HTTP API', 'copyApiToken', 'regenerateApiToken')), 'Settings exposes real Local API status and token controls')
 require('tokio::task::spawn_blocking' in slice_between(commands_main, 'async fn run_workflow_publish_task', 'fn rollback_plan(', 'workflow publish worker') and 'tokio::task::spawn_blocking' in cli[cli.find('async fn publish_one'):], 'CPU-heavy workflow image processing leaves async IO workers')
 
 failed = [label for ok, label in checks if not ok]
@@ -1045,7 +1045,7 @@ require('write_text(text.clone())' in integrations and 'integration://shortcut-u
 require('--shell-upload' in main_rs and 'write_windows_clipboard' in main_rs, 'Windows shell upload mode publishes and copies the final URL')
 require('SystemFileAssociations' in integrations_plugin and 'image' in integrations_plugin and 'HKCU' in integrations_plugin and 'install_windows_context_menu' in integrations_plugin and 'commands::integrations::install_windows_context_menu' in lib, 'Windows image context menu uses current-user registry scope')
 require(r'\"{}\" --shell-upload --data-dir \"{}\" -- \"%1\"' in integrations_plugin, 'Windows context-menu command forwards the selected path with explicit quoting')
-require('GlobalShortcutInfo' in types and 'WindowsContextMenuInfo' in types and '全局快捷上传' in settings_page and 'Windows 右键上传' in settings_page, 'Settings exposes real global shortcut and Explorer integration controls')
+require('GlobalShortcutInfo' in types and 'WindowsContextMenuInfo' in types and all(s in settings_page + text('apps/desktop/src/plugins/integrations-os/SettingsSections.tsx') for s in ('全局快捷上传', 'Windows 右键上传')), 'Settings exposes real global shortcut and Explorer integration controls')
 require('async fn move_object' in storage_core and 'async fn create_dir' in storage_core, 'StorageProvider port exposes cloud move and directory creation capabilities')
 require('self.operator.rename(from, to)' in storage_opendal and '.create_dir(&format!' in storage_opendal, 'OpenDAL adapter implements native move and create-directory operations')
 require('move_storage_entry' in cloud_browser_plugin and 'CloudMutationCore::move_object' in cloud_browser_plugin and 'CloudMutationCore' in application, 'cloud move delegates overwrite/fallback semantics to application core')

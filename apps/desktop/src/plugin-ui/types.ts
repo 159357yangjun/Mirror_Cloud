@@ -39,10 +39,23 @@ export interface PageEntry {
   icon?: string
 }
 
-/** 插件 UI 模块约定：默认导出 `pages` / `setupPanels` 数组（构建期静态收集）。 */
+/** 插件 UI 模块约定：默认导出 `pages` / `setupPanels` / `settingsSections` 数组（构建期静态收集）。 */
 export interface PluginUiModule {
   pages?: PageEntry[]
   setupPanels?: SetupPanelEntry[]
+  settingsSections?: SettingsSectionEntry[]
+}
+
+/** 设置页分区贡献：插件提供一个自包含分区，骨架按注册表渲染。 */
+export interface SettingsSectionEntry {
+  /** 与内核 sections.ts 的 id 对齐，例如 `integration`/`security`。 */
+  id: string
+  /** 归属插件 id。 */
+  pluginId: string
+  /** 分区组件（自持 query/mutation 状态）。 */
+  component: ComponentType
+  /** 内核提供的基础分区用 true，插件不能覆盖。 */
+  builtin: boolean
 }
 
 /** 云端配置弹窗中的面板贡献：每个云端类型一个面板，构建期收集，禁用插件即注销。 */

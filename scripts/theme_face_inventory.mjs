@@ -27,7 +27,7 @@ const FACES = [
   ['页面 · 图库', 'apps/desktop/src/plugins/cloud-browser/GalleryPage.tsx'],
   ['页面 · 插件', 'apps/desktop/src/pages/PluginsPage.tsx'],
   ['页面 · 任务', 'apps/desktop/src/plugins/task-console/TasksPage.tsx'],
-  ['页面 · 设置', 'apps/desktop/src/pages/SettingsPage.tsx', ['apps/desktop/src/pages/SettingsPage.tsx', 'apps/desktop/src/features/settings/SystemDiagnosticsPanel.tsx']],
+  ['页面 · 设置', 'apps/desktop/src/pages/SettingsPage.tsx', ['apps/desktop/src/pages/SettingsPage.tsx', 'apps/desktop/src/features/settings/SystemDiagnosticsPanel.tsx', 'apps/desktop/src/plugins/integrations-os/SettingsSections.tsx']],
   ['弹窗 · Confirm', 'apps/desktop/src/components/ConfirmDialog.tsx'],
   ['弹窗 · 帮助中心', 'apps/desktop/src/components/HelpCenterDialog.tsx'],
   ['弹窗 · Provider 选择', 'apps/desktop/src/components/ProviderPickerDialog.tsx'],

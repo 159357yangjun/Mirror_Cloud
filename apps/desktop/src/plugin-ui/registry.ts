@@ -3,7 +3,7 @@ import { PluginsPage } from '../pages/PluginsPage'
 import { SettingsPage } from '../pages/SettingsPage'
 import { StoragesPage } from '../pages/StoragesPage'
 import { R2SetupPanel, S3SetupPanel } from '../components/kernelSetupPanels'
-import type { PageEntry, PluginUiModule, SetupPanelEntry } from './types'
+import type { PageEntry, PluginUiModule, SetupPanelEntry, SettingsSectionEntry } from './types'
 
 /** 内核基础页：存活不依赖任何插件，禁用插件不影响它们。 */
 const kernelPages: PageEntry[] = [
@@ -50,6 +50,20 @@ for (const module of Object.values(pluginUiModules)) {
 /** 按稳定 id 解析配置面板；未知或插件禁用返回 undefined（调用方渲染空）。 */
 export function resolveSetupPanel(id: string): SetupPanelEntry | undefined {
   return setupPanels.get(id)
+}
+
+/** 设置页分区贡献：由构建期插件 ui 模块收集，禁用插件即注销；内核分区优先。 */
+const settingsSections = new Map<string, SettingsSectionEntry>()
+for (const module of Object.values(pluginUiModules)) {
+  if (!Array.isArray(module.settingsSections)) continue
+  for (const entry of module.settingsSections) {
+    if (!settingsSections.has(entry.id)) settingsSections.set(entry.id, entry)
+  }
+}
+
+/** 解析插件提供的设置分区；未贡献返回 undefined（骨架保留原内联分区）。 */
+export function resolveSettingsSection(id: string): SettingsSectionEntry | undefined {
+  return settingsSections.get(id)
 }
 
 const registry = new Map<string, PageEntry>()
